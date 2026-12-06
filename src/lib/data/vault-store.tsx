@@ -92,6 +92,7 @@ interface VaultContextValue {
   signOut: () => Promise<void>;
   connectDrive: (nextPath?: string) => void;
   disconnectDrive: () => Promise<void>;
+  syncDrive: () => Promise<{ imported: number; scanned: number; skipped: number }>;
   createLink: (input: CreateLinkInput) => Promise<Bookmark>;
   uploadAsset: (input: UploadAssetInput) => Promise<Bookmark>;
   retryUpload: (bookmark: Bookmark, replacementFile?: File) => Promise<Bookmark>;
@@ -406,6 +407,27 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
     };
     saveLocalDriveConnection(nextConn);
     setDriveConnection(nextConn);
+  }, [mode, refresh]);
+
+  const syncDrive = useCallback(async (): Promise<{
+    imported: number;
+    scanned: number;
+    skipped: number;
+  }> => {
+    if (mode !== "supabase") {
+      return { imported: 0, scanned: 0, skipped: 0 };
+    }
+    const res = await fetch("/api/drive/sync", { method: "POST" });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || "Failed to sync files from Google Drive.");
+    }
+    await refresh();
+    return {
+      imported: Number(data.imported ?? 0),
+      scanned: Number(data.scanned ?? 0),
+      skipped: Number(data.skipped ?? 0),
+    };
   }, [mode, refresh]);
 
   const createLink = useCallback(
@@ -879,6 +901,7 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
       signOut,
       connectDrive,
       disconnectDrive,
+      syncDrive,
       createLink,
       uploadAsset,
       retryUpload,
@@ -910,6 +933,7 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
       signOut,
       connectDrive,
       disconnectDrive,
+      syncDrive,
       createLink,
       uploadAsset,
       retryUpload,

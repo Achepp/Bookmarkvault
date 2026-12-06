@@ -11,9 +11,11 @@ import {
   Download,
   ExternalLink,
   Folder as FolderIcon,
+  Loader2,
   Pencil,
   RefreshCw,
   Save,
+  Share2,
   Star,
   Trash2,
   X,
@@ -22,6 +24,7 @@ import { AppShell } from "@/components/layout/app-shell";
 import { FolderBadgeIcon } from "@/components/brand/vault-icons";
 import { DeleteBookmarkDialog } from "@/components/vault/delete-bookmark-dialog";
 import { useVault } from "@/lib/data/vault-store";
+import { copyTextToClipboard, shareBookmarkAsset } from "@/lib/share-actions";
 import { formatBytes, formatShortDate } from "@/lib/utils";
 
 export default function BookmarkDetailPage() {
@@ -43,6 +46,8 @@ export default function BookmarkDetailPage() {
 
   const [assetUrl, setAssetUrl] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const [shared, setShared] = useState(false);
   const [editing, setEditing] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
 
@@ -97,12 +102,29 @@ export default function BookmarkDetailPage() {
 
   async function handleCopyUrl() {
     if (!bookmark?.url) return;
-    try {
-      await navigator.clipboard.writeText(bookmark.url);
+    const ok = await copyTextToClipboard(bookmark.url);
+    if (ok) {
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
-    } catch {
+    } else {
       setActionError("Could not copy URL to clipboard.");
+    }
+  }
+
+  async function handleShareAsset() {
+    if (!bookmark || bookmark.type === "link" || sharing) return;
+    setSharing(true);
+    setActionError(null);
+    try {
+      const result = await shareBookmarkAsset(bookmark, assetUrl);
+      if (result === "shared" || result === "copied") {
+        setShared(true);
+        setTimeout(() => setShared(false), 1800);
+      }
+    } catch {
+      setActionError("Could not share this item.");
+    } finally {
+      setSharing(false);
     }
   }
 
@@ -197,6 +219,39 @@ export default function BookmarkDetailPage() {
           </Link>
 
           <div className="flex items-center gap-1.5">
+            {bookmark.type === "link" && bookmark.url && (
+              <button
+                type="button"
+                onClick={() => void handleCopyUrl()}
+                aria-label="Copy link"
+                title={copied ? "Link copied" : "Copy link"}
+                className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#DCE4F0] bg-white text-[#475569] transition hover:bg-[#EEF3FA] hover:text-[#1D5FD6] dark:border-[#253352] dark:bg-[#131C2E] dark:text-[#94A3B8]"
+              >
+                {copied ? (
+                  <Check className="h-4 w-4 text-[#15803D]" />
+                ) : (
+                  <Copy className="h-4 w-4" />
+                )}
+              </button>
+            )}
+            {(bookmark.type === "image" || bookmark.type === "file") && (
+              <button
+                type="button"
+                disabled={sharing}
+                onClick={() => void handleShareAsset()}
+                aria-label="Share file"
+                title={shared ? "Shared" : "Share"}
+                className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#DCE4F0] bg-white text-[#475569] transition hover:bg-[#EEF3FA] hover:text-[#1D5FD6] disabled:opacity-50 dark:border-[#253352] dark:bg-[#131C2E] dark:text-[#94A3B8]"
+              >
+                {sharing ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : shared ? (
+                  <Check className="h-4 w-4 text-[#15803D]" />
+                ) : (
+                  <Share2 className="h-4 w-4" />
+                )}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => void toggleFavorite(bookmark.id)}
@@ -531,6 +586,32 @@ export default function BookmarkDetailPage() {
                       <Download className="h-4 w-4" />
                       Download
                     </a>
+                  )}
+
+                  {bookmark.type !== "link" && (
+                    <button
+                      type="button"
+                      disabled={sharing}
+                      onClick={() => void handleShareAsset()}
+                      className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#DCE4F0] bg-white px-4 text-sm font-bold text-[#0F172A] hover:bg-[#EEF3FA] disabled:opacity-50 dark:border-[#253352] dark:bg-[#0B1120] dark:text-[#F8FAFC]"
+                    >
+                      {sharing ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          Sharing...
+                        </>
+                      ) : shared ? (
+                        <>
+                          <Check className="h-4 w-4 text-[#15803D]" />
+                          Shared
+                        </>
+                      ) : (
+                        <>
+                          <Share2 className="h-4 w-4" />
+                          Share
+                        </>
+                      )}
+                    </button>
                   )}
 
                   {bookmark.type !== "link" && bookmark.drive_web_view_link && (

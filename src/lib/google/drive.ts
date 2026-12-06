@@ -376,6 +376,106 @@ export async function deleteDriveFile(
   }
 }
 
+export interface DriveListedFile {
+  id: string;
+  name: string;
+  mimeType: string;
+  size: number | null;
+  webViewLink: string | null;
+  createdTime: string | null;
+  modifiedTime: string | null;
+  parents: string[];
+}
+
+export async function listDriveFilesInFolders(
+  accessToken: string,
+  initialFolderIds: string[]
+): Promise<DriveListedFile[]> {
+  const maxDepth = 3;
+  const maxFolders = 25;
+  const maxFiles = 500;
+
+  const queue: Array<{ folderId: string; depth: number }> = [];
+  const queued = new Set<string>();
+  for (const id of initialFolderIds) {
+    const clean = id?.trim();
+    if (clean && !queued.has(clean)) {
+      queued.add(clean);
+      queue.push({ folderId: clean, depth: 0 });
+    }
+  }
+
+  const visitedFolders = new Set<string>();
+  const filesById = new Map<string, DriveListedFile>();
+
+  while (queue.length > 0 && visitedFolders.size < maxFolders && filesById.size < maxFiles) {
+    const current = queue.shift();
+    if (!current || visitedFolders.has(current.folderId)) continue;
+    visitedFolders.add(current.folderId);
+
+    const escapedId = current.folderId.replace(/'/g, "\\'");
+    const q = `'${escapedId}' in parents and trashed = false`;
+    let pageToken: string | undefined;
+
+    do {
+      const params = new URLSearchParams({
+        q,
+        fields:
+          "nextPageToken,files(id,name,mimeType,size,webViewLink,createdTime,modifiedTime,parents)",
+        pageSize: "100",
+        supportsAllDrives: "true",
+        includeItemsFromAllDrives: "true",
+      });
+      if (pageToken) params.set("pageToken", pageToken);
+
+      const res = await fetch(`${DRIVE_FILES_URL}?${params.toString()}`, {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(
+          errData?.error?.message || `Failed to list files in Drive folder (${res.status}).`
+        );
+      }
+
+      const data = await res.json();
+      const items = Array.isArray(data.files) ? data.files : [];
+
+      for (const item of items) {
+        if (!item?.id || !item?.name) continue;
+        if (item.mimeType === "application/vnd.google-apps.folder") {
+          if (current.depth < maxDepth && !queued.has(item.id)) {
+            queued.add(item.id);
+            queue.push({ folderId: item.id, depth: current.depth + 1 });
+          }
+          continue;
+        }
+
+        if (!filesById.has(item.id)) {
+          const parsedSize =
+            item.size !== undefined && item.size !== null ? Number(item.size) : null;
+          filesById.set(item.id, {
+            id: String(item.id),
+            name: String(item.name),
+            mimeType: String(item.mimeType || "application/octet-stream"),
+            size: Number.isFinite(parsedSize) ? parsedSize : null,
+            webViewLink: typeof item.webViewLink === "string" ? item.webViewLink : null,
+            createdTime: typeof item.createdTime === "string" ? item.createdTime : null,
+            modifiedTime: typeof item.modifiedTime === "string" ? item.modifiedTime : null,
+            parents: Array.isArray(item.parents) ? item.parents.map(String) : [],
+          });
+          if (filesById.size >= maxFiles) break;
+        }
+      }
+
+      pageToken = typeof data.nextPageToken === "string" ? data.nextPageToken : undefined;
+    } while (pageToken && filesById.size < maxFiles);
+  }
+
+  return Array.from(filesById.values());
+}
+
 export async function getDriveQuota(accessToken: string): Promise<DriveStorageQuota | null> {
   const res = await fetch(`${DRIVE_ABOUT_URL}?fields=storageQuota`, {
     headers: { Authorization: `Bearer ${accessToken}` },

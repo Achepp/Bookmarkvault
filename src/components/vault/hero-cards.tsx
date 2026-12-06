@@ -197,8 +197,16 @@ export function VaultHeroCard({
 }
 
 export function DriveHeroCard() {
-  const { mode, driveConnection, driveQuota, connectDrive, refresh } = useVault();
+  const { mode, driveConnection, driveQuota, connectDrive, syncDrive, refresh } = useVault();
   const [refreshing, setRefreshing] = useState(false);
+  const [syncFeedback, setSyncFeedback] = useState<string | null>(null);
+  const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
+    };
+  }, []);
 
   const status = driveConnection?.connection_status || "disconnected";
   const isConnected = status === "connected";
@@ -215,10 +223,22 @@ export function DriveHeroCard() {
 
   async function handleRefresh() {
     setRefreshing(true);
+    setSyncFeedback(null);
+    if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
     try {
-      await refresh();
+      if (mode === "supabase" && isConnected) {
+        const res = await syncDrive();
+        setSyncFeedback(
+          res.imported > 0 ? `+${res.imported} synced` : "Up to date"
+        );
+      } else {
+        await refresh();
+      }
+    } catch (err) {
+      setSyncFeedback(err instanceof Error ? err.message : "Sync failed");
     } finally {
       setRefreshing(false);
+      feedbackTimerRef.current = setTimeout(() => setSyncFeedback(null), 4000);
     }
   }
 
@@ -262,7 +282,9 @@ export function DriveHeroCard() {
           </span>
         </div>
         <p className="mt-0.5 truncate text-[11px] font-medium text-white/90 sm:text-xs">
-          {isConnected
+          {syncFeedback
+            ? syncFeedback
+            : isConnected
             ? driveConnection?.google_account_email || "Bookmark Vault folder ready"
             : mode === "local-preview"
             ? "Local device storage active"

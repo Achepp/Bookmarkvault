@@ -33,6 +33,7 @@ export default function SettingsPage() {
     driveQuota,
     connectDrive,
     disconnectDrive,
+    syncDrive,
     signOut,
     refresh,
   } = useVault();
@@ -50,6 +51,23 @@ export default function SettingsPage() {
       router.replace("/login");
     }
   }, [loading, mode, router]);
+
+  async function handleSyncDrive() {
+    setBusy(true);
+    setStatusMessage(null);
+    try {
+      const res = await syncDrive();
+      setStatusMessage(
+        res.imported > 0
+          ? `Synced ${res.imported} new file(s) from Google Drive (${res.scanned} checked).`
+          : `Google Drive is up to date (${res.scanned} file(s) checked).`
+      );
+    } catch (err) {
+      setStatusMessage(err instanceof Error ? err.message : "Failed to sync Google Drive.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function handleDisconnect() {
     setBusy(true);
@@ -139,11 +157,12 @@ export default function SettingsPage() {
             </div>
             <button
               type="button"
-              onClick={() => void refresh()}
-              aria-label="Refresh Drive connection status"
-              className="flex h-11 w-11 items-center justify-center rounded-xl text-[#475569] hover:bg-[#EEF3FA] dark:text-[#94A3B8] dark:hover:bg-[#1B2740]"
+              disabled={busy}
+              onClick={() => void (isConnected && mode === "supabase" ? handleSyncDrive() : refresh())}
+              aria-label="Sync or refresh Google Drive"
+              className="flex h-11 w-11 items-center justify-center rounded-xl text-[#475569] hover:bg-[#EEF3FA] disabled:opacity-50 dark:text-[#94A3B8] dark:hover:bg-[#1B2740]"
             >
-              <RefreshCw className="h-4 w-4" />
+              <RefreshCw className={`h-4 w-4 ${busy ? "animate-spin" : ""}`} />
             </button>
           </div>
 
@@ -207,6 +226,15 @@ export default function SettingsPage() {
               </button>
             ) : (
               <>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void handleSyncDrive()}
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#5B4AD1] px-4 text-sm font-bold text-white transition hover:bg-[#4E3DC2] disabled:opacity-50"
+                >
+                  <RefreshCw className={`h-4 w-4 ${busy ? "animate-spin" : ""}`} />
+                  Sync Drive Files
+                </button>
                 <button
                   type="button"
                   onClick={() => connectDrive("/settings")}

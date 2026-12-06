@@ -25,7 +25,7 @@ export async function GET(
 
   const { data: bookmark } = await supabase
     .from("bookmarks")
-    .select("id, user_id, drive_file_id, original_filename, mime_type")
+    .select("id, user_id, drive_file_id, drive_web_view_link, original_filename, mime_type")
     .eq("id", id)
     .eq("user_id", user.id)
     .is("deleted_at", null)
@@ -33,6 +33,13 @@ export async function GET(
 
   if (!bookmark || !bookmark.drive_file_id) {
     return NextResponse.json({ error: "File not found." }, { status: 404 });
+  }
+
+  if (
+    bookmark.mime_type?.startsWith("application/vnd.google-apps.") &&
+    bookmark.drive_web_view_link
+  ) {
+    return NextResponse.redirect(bookmark.drive_web_view_link);
   }
 
   try {

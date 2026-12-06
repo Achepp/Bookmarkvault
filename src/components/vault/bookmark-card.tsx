@@ -4,18 +4,23 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
+  Check,
   CheckCircle2,
   Clock,
+  Copy,
   ExternalLink,
   Folder as FolderIcon,
+  Loader2,
   MoreVertical,
   RefreshCw,
+  Share2,
   Star,
   Trash2,
 } from "lucide-react";
 import type { Bookmark } from "@/types/bookmark";
 import { FolderBadgeIcon } from "@/components/brand/vault-icons";
 import { useVault } from "@/lib/data/vault-store";
+import { copyTextToClipboard, shareBookmarkAsset } from "@/lib/share-actions";
 import { formatBytes, formatShortDate } from "@/lib/utils";
 
 function StatusBadge({ status }: { status: Bookmark["upload_status"] }) {
@@ -77,6 +82,8 @@ export function BookmarkCard({
     bookmark.thumbnail_reference || null
   );
   const [retrying, setRetrying] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [sharing, setSharing] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -109,6 +116,36 @@ export function BookmarkCard({
       // Errors surface on detail page if a replacement file is required
     } finally {
       setRetrying(false);
+    }
+  }
+
+  async function handleCopyLink(e: React.MouseEvent) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (bookmark.type !== "link" || !bookmark.url) return;
+    const ok = await copyTextToClipboard(bookmark.url);
+    if (ok) {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    }
+  }
+
+  async function handleShare(e: React.MouseEvent) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (bookmark.type === "link" || sharing) return;
+    setSharing(true);
+    try {
+      const assetUrl =
+        previewUrl ||
+        (bookmark.drive_file_id ? `/api/drive/file/${bookmark.id}` : null);
+      const result = await shareBookmarkAsset(bookmark, assetUrl);
+      if (result === "copied" || result === "shared") {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1800);
+      }
+    } finally {
+      setSharing(false);
     }
   }
 
@@ -171,7 +208,42 @@ export function BookmarkCard({
 
           <div className="mt-3 flex items-center justify-between gap-2 text-xs text-[#475569] dark:text-[#94A3B8]">
             <span className="truncate">{formatShortDate(bookmark.created_at)}</span>
-            <StatusBadge status={bookmark.upload_status} />
+            <div className="flex shrink-0 items-center gap-1">
+              <StatusBadge status={bookmark.upload_status} />
+              {bookmark.type === "link" && bookmark.url && (
+                <button
+                  type="button"
+                  onClick={handleCopyLink}
+                  aria-label="Copy link"
+                  title={copied ? "Link copied" : "Copy link"}
+                  className="flex h-9 w-9 items-center justify-center rounded-xl text-[#475569] transition hover:bg-[#EEF3FA] hover:text-[#1D5FD6] dark:text-[#94A3B8] dark:hover:bg-[#1B2740]"
+                >
+                  {copied ? (
+                    <Check className="h-4 w-4 text-[#15803D]" />
+                  ) : (
+                    <Copy className="h-4 w-4" />
+                  )}
+                </button>
+              )}
+              {(bookmark.type === "image" || bookmark.type === "file") && (
+                <button
+                  type="button"
+                  onClick={handleShare}
+                  disabled={sharing}
+                  aria-label="Share file"
+                  title={copied ? "Shared" : "Share"}
+                  className="flex h-9 w-9 items-center justify-center rounded-xl text-[#475569] transition hover:bg-[#EEF3FA] hover:text-[#1D5FD6] disabled:opacity-50 dark:text-[#94A3B8] dark:hover:bg-[#1B2740]"
+                >
+                  {sharing ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : copied ? (
+                    <Check className="h-4 w-4 text-[#15803D]" />
+                  ) : (
+                    <Share2 className="h-4 w-4" />
+                  )}
+                </button>
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -251,15 +323,49 @@ export function BookmarkCard({
         )}
 
         {bookmark.type === "link" && bookmark.url && (
-          <a
-            href={bookmark.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label={`Open ${bookmark.title} in new tab`}
-            className="hidden h-11 w-11 items-center justify-center rounded-xl text-[#475569] transition hover:bg-[#EEF3FA] hover:text-[#1D5FD6] sm:inline-flex dark:text-[#94A3B8] dark:hover:bg-[#1B2740]"
+          <>
+            <button
+              type="button"
+              onClick={handleCopyLink}
+              aria-label="Copy link"
+              title={copied ? "Link copied" : "Copy link"}
+              className="flex h-10 w-10 items-center justify-center rounded-xl text-[#475569] transition hover:bg-[#EEF3FA] hover:text-[#1D5FD6] sm:h-11 sm:w-11 dark:text-[#94A3B8] dark:hover:bg-[#1B2740]"
+            >
+              {copied ? (
+                <Check className="h-4 w-4 text-[#15803D]" />
+              ) : (
+                <Copy className="h-4 w-4" />
+              )}
+            </button>
+            <a
+              href={bookmark.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`Open ${bookmark.title} in new tab`}
+              className="hidden h-11 w-11 items-center justify-center rounded-xl text-[#475569] transition hover:bg-[#EEF3FA] hover:text-[#1D5FD6] sm:inline-flex dark:text-[#94A3B8] dark:hover:bg-[#1B2740]"
+            >
+              <ExternalLink className="h-4 w-4" />
+            </a>
+          </>
+        )}
+
+        {(bookmark.type === "image" || bookmark.type === "file") && (
+          <button
+            type="button"
+            onClick={handleShare}
+            disabled={sharing}
+            aria-label="Share file"
+            title={copied ? "Shared" : "Share"}
+            className="flex h-10 w-10 items-center justify-center rounded-xl text-[#475569] transition hover:bg-[#EEF3FA] hover:text-[#1D5FD6] disabled:opacity-50 sm:h-11 sm:w-11 dark:text-[#94A3B8] dark:hover:bg-[#1B2740]"
           >
-            <ExternalLink className="h-4 w-4" />
-          </a>
+            {sharing ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : copied ? (
+              <Check className="h-4 w-4 text-[#15803D]" />
+            ) : (
+              <Share2 className="h-4 w-4" />
+            )}
+          </button>
         )}
 
         <button
