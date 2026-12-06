@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import type { NextResponse } from "next/server";
 import { decryptSecret, encryptSecret } from "@/lib/security/crypto";
 import { getValidDriveToken, refreshDriveAccessToken } from "@/lib/google/drive";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
   createSupabaseServerClient,
   isSupabaseServerConfigured,
@@ -30,7 +31,7 @@ export interface ConnectedDriveAccountSummary {
   email: string;
   name: string | null;
   picture: string | null;
-  source: "cookie" | "primary";
+  source: "db" | "cookie" | "primary";
 }
 
 export interface PublicDriveAccount extends ConnectedDriveAccountSummary {
@@ -47,6 +48,26 @@ export function makeAccountId(email: string): string {
 
 export function isValidAccountId(accountId: string): boolean {
   return accountId === "primary" || /^[a-zA-Z0-9_-]{1,32}$/.test(accountId);
+}
+
+function isAdminSupabaseAvailable(): boolean {
+  return Boolean(
+    process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() &&
+      process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
+  );
+}
+
+export async function getCurrentUserId(): Promise<string | null> {
+  if (!isSupabaseServerConfigured()) return null;
+  try {
+    const supabase = await createSupabaseServerClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    return user?.id ?? null;
+  } catch {
+    return null;
+  }
 }
 
 function getCookieOptions() {
@@ -132,24 +153,195 @@ export function removeCookieDriveAccount(
   }
 }
 
+export async function readSupabaseDriveAccounts(
+  userId: string
+): Promise<StoredDriveAccount[]> {
+  if (!isAdminSupabaseAvailable()) return [];
+  try {
+    const admin = createSupabaseAdminClient();
+    const { data, error } = await admin
+      .from("drive_accounts")
+      .select(
+        "id, google_email, display_name, avatar_url, encrypted_access_token, encrypted_refresh_token, expires_at, connected_at"
+      )
+      .eq("user_id", userId)
+      .order("connected_at", { ascending: true });
+
+    if (error || !Array.isArray(data)) return [];
+
+    const accounts: StoredDriveAccount[] = [];
+    for (const row of data) {
+      try {
+        const accessToken = decryptSecret(row.encrypted_access_token);
+        const refreshToken = row.encrypted_refresh_token
+          ? decryptSecret(row.encrypted_refresh_token)
+          : null;
+        accounts.push({
+          id: String(row.id),
+          email: String(row.google_email),
+          name: row.display_name ? String(row.display_name) : null,
+          picture: row.avatar_url ? String(row.avatar_url) : null,
+          accessToken,
+          refreshToken,
+          expiresAt: row.expires_at ? String(row.expires_at) : new Date().toISOString(),
+          connectedAt: row.connected_at ? String(row.connected_at) : new Date().toISOString(),
+        });
+      } catch {
+        // Skip rows that cannot be decrypted
+      }
+    }
+    return accounts;
+  } catch {
+    return [];
+  }
+}
+
+export async function upsertSupabaseDriveAccount(
+  userId: string,
+  account: StoredDriveAccount,
+  scope?: string
+): Promise<boolean> {
+  if (!isAdminSupabaseAvailable()) return false;
+  try {
+    const admin = createSupabaseAdminClient();
+    const { data: existingRow } = await admin
+      .from("drive_accounts")
+      .select("encrypted_refresh_token")
+      .eq("user_id", userId)
+      .eq("id", account.id)
+      .maybeSingle();
+
+    const encryptedRefresh = account.refreshToken
+      ? encryptSecret(account.refreshToken)
+      : existingRow?.encrypted_refresh_token ?? null;
+
+    const { error } = await admin.from("drive_accounts").upsert(
+      {
+        id: account.id,
+        user_id: userId,
+        google_email: account.email,
+        display_name: account.name,
+        avatar_url: account.picture,
+        encrypted_access_token: encryptSecret(account.accessToken),
+        encrypted_refresh_token: encryptedRefresh,
+        expires_at: account.expiresAt,
+        scope: scope ?? null,
+        connected_at: account.connectedAt,
+      },
+      { onConflict: "user_id,id" }
+    );
+
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
+export async function deleteSupabaseDriveAccount(
+  userId: string,
+  accountId: string
+): Promise<StoredDriveAccount | null> {
+  if (!isAdminSupabaseAvailable()) return null;
+  try {
+    const admin = createSupabaseAdminClient();
+    const { data: row } = await admin
+      .from("drive_accounts")
+      .select(
+        "id, google_email, display_name, avatar_url, encrypted_access_token, encrypted_refresh_token, expires_at, connected_at"
+      )
+      .eq("user_id", userId)
+      .eq("id", accountId)
+      .maybeSingle();
+
+    let removed: StoredDriveAccount | null = null;
+    if (row) {
+      try {
+        removed = {
+          id: String(row.id),
+          email: String(row.google_email),
+          name: row.display_name ? String(row.display_name) : null,
+          picture: row.avatar_url ? String(row.avatar_url) : null,
+          accessToken: decryptSecret(row.encrypted_access_token),
+          refreshToken: row.encrypted_refresh_token
+            ? decryptSecret(row.encrypted_refresh_token)
+            : null,
+          expiresAt: row.expires_at ? String(row.expires_at) : new Date().toISOString(),
+          connectedAt: row.connected_at ? String(row.connected_at) : new Date().toISOString(),
+        };
+      } catch {
+        removed = null;
+      }
+    }
+
+    await admin
+      .from("drive_accounts")
+      .delete()
+      .eq("user_id", userId)
+      .eq("id", accountId);
+
+    return removed;
+  } catch {
+    return null;
+  }
+}
+
 export async function listAllConnectedDriveAccounts(): Promise<{
   accounts: ConnectedDriveAccountSummary[];
+  dbAccounts: StoredDriveAccount[];
   cookieAccounts: StoredDriveAccount[];
+  userId: string | null;
 }> {
-  const cookieAccounts = await readCookieDriveAccounts();
-  const accounts: ConnectedDriveAccountSummary[] = cookieAccounts.map((acc) => ({
-    id: acc.id,
-    email: acc.email,
-    name: acc.name,
-    picture: acc.picture,
-    source: "cookie",
-  }));
+  const [userId, cookieAccounts] = await Promise.all([
+    getCurrentUserId(),
+    readCookieDriveAccounts(),
+  ]);
 
-  const seenEmails = new Set(
-    cookieAccounts.map((acc) => acc.email.trim().toLowerCase())
-  );
+  const dbAccounts = userId ? await readSupabaseDriveAccounts(userId) : [];
 
-  if (isSupabaseServerConfigured()) {
+  // Auto-sync any cookie-only accounts into Supabase drive_accounts so PC & mobile stay in sync
+  if (userId && isAdminSupabaseAvailable() && cookieAccounts.length > 0) {
+    const dbEmails = new Set(dbAccounts.map((a) => a.email.trim().toLowerCase()));
+    for (const cookieAcc of cookieAccounts) {
+      if (!dbEmails.has(cookieAcc.email.trim().toLowerCase())) {
+        const synced = await upsertSupabaseDriveAccount(userId, cookieAcc);
+        if (synced) {
+          dbAccounts.push(cookieAcc);
+          dbEmails.add(cookieAcc.email.trim().toLowerCase());
+        }
+      }
+    }
+  }
+
+  const accounts: ConnectedDriveAccountSummary[] = [];
+  const seenEmails = new Set<string>();
+
+  for (const acc of dbAccounts) {
+    const key = acc.email.trim().toLowerCase();
+    if (seenEmails.has(key)) continue;
+    seenEmails.add(key);
+    accounts.push({
+      id: acc.id,
+      email: acc.email,
+      name: acc.name,
+      picture: acc.picture,
+      source: "db",
+    });
+  }
+
+  for (const acc of cookieAccounts) {
+    const key = acc.email.trim().toLowerCase();
+    if (seenEmails.has(key)) continue;
+    seenEmails.add(key);
+    accounts.push({
+      id: acc.id,
+      email: acc.email,
+      name: acc.name,
+      picture: acc.picture,
+      source: "cookie",
+    });
+  }
+
+  if (userId && isSupabaseServerConfigured()) {
     try {
       const supabase = await createSupabaseServerClient();
       const {
@@ -177,16 +369,20 @@ export async function listAllConnectedDriveAccounts(): Promise<{
         }
       }
     } catch {
-      // Ignore Supabase errors so cookie-only Drive accounts still work
+      // Ignore Supabase errors so cookie/db accounts still work
     }
   }
 
-  return { accounts, cookieAccounts };
+  return { accounts, dbAccounts, cookieAccounts, userId };
 }
 
 export async function resolveDriveAccountToken(
   accountId: string,
-  prefetchedCookieAccounts?: StoredDriveAccount[]
+  prefetched?: {
+    dbAccounts?: StoredDriveAccount[];
+    cookieAccounts?: StoredDriveAccount[];
+    userId?: string | null;
+  }
 ): Promise<{
   accessToken: string;
   email: string;
@@ -221,7 +417,50 @@ export async function resolveDriveAccountToken(
     };
   }
 
-  const cookieAccounts = prefetchedCookieAccounts ?? (await readCookieDriveAccounts());
+  const userId =
+    prefetched?.userId !== undefined ? prefetched.userId : await getCurrentUserId();
+  const dbAccounts =
+    prefetched?.dbAccounts ??
+    (userId ? await readSupabaseDriveAccounts(userId) : []);
+
+  const dbAccount = dbAccounts.find((a) => a.id === accountId);
+  if (dbAccount) {
+    const expiresAtMs = dbAccount.expiresAt
+      ? new Date(dbAccount.expiresAt).getTime()
+      : 0;
+    const isNearExpiry = !expiresAtMs || expiresAtMs - Date.now() < 120_000;
+    if (!isNearExpiry) {
+      return { accessToken: dbAccount.accessToken, email: dbAccount.email };
+    }
+
+    if (!dbAccount.refreshToken) {
+      throw new Error(
+        `Authorization expired for ${dbAccount.email}. Please reconnect this account.`
+      );
+    }
+
+    const refreshed = await refreshDriveAccessToken(dbAccount.refreshToken);
+    const nextExpiresAt = new Date(
+      Date.now() + refreshed.expiresIn * 1000
+    ).toISOString();
+
+    if (userId && isAdminSupabaseAvailable()) {
+      const admin = createSupabaseAdminClient();
+      await admin
+        .from("drive_accounts")
+        .update({
+          encrypted_access_token: encryptSecret(refreshed.accessToken),
+          expires_at: nextExpiresAt,
+        })
+        .eq("user_id", userId)
+        .eq("id", dbAccount.id);
+    }
+
+    return { accessToken: refreshed.accessToken, email: dbAccount.email };
+  }
+
+  const cookieAccounts =
+    prefetched?.cookieAccounts ?? (await readCookieDriveAccounts());
   const account = cookieAccounts.find((a) => a.id === accountId);
   if (!account) {
     throw new Error("Google Drive account session not found. Please reconnect.");

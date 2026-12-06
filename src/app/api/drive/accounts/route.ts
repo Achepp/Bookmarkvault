@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { getDriveQuota, revokeDriveToken } from "@/lib/google/drive";
 import {
+  deleteSupabaseDriveAccount,
+  getCurrentUserId,
   listAllConnectedDriveAccounts,
   readCookieDriveAccounts,
   removeCookieDriveAccount,
@@ -11,13 +13,18 @@ import {
 } from "@/lib/google/drive-accounts";
 
 export async function GET() {
-  const { accounts, cookieAccounts } = await listAllConnectedDriveAccounts();
+  const { accounts, dbAccounts, cookieAccounts, userId } =
+    await listAllConnectedDriveAccounts();
   const refreshedToSave: StoredDriveAccount[] = [];
 
   const enriched: PublicDriveAccount[] = await Promise.all(
     accounts.map(async (acc) => {
       try {
-        const resolved = await resolveDriveAccountToken(acc.id, cookieAccounts);
+        const resolved = await resolveDriveAccountToken(acc.id, {
+          dbAccounts,
+          cookieAccounts,
+          userId,
+        });
         if (resolved.refreshedCookieAccount) {
           refreshedToSave.push(resolved.refreshedCookieAccount);
         }
@@ -49,18 +56,33 @@ export async function DELETE(request: Request) {
     );
   }
 
-  const cookieAccounts = await readCookieDriveAccounts();
-  const target = cookieAccounts.find((a) => a.id === accountId);
-  if (target) {
-    const token = target.refreshToken || target.accessToken;
-    await revokeDriveToken(token);
+  const [userId, cookieAccounts] = await Promise.all([
+    getCurrentUserId(),
+    readCookieDriveAccounts(),
+  ]);
+
+  const removedFromDb = userId
+    ? await deleteSupabaseDriveAccount(userId, accountId)
+    : null;
+  const targetCookie = cookieAccounts.find((a) => a.id === accountId);
+
+  const tokenToRevoke =
+    removedFromDb?.refreshToken ||
+    removedFromDb?.accessToken ||
+    targetCookie?.refreshToken ||
+    targetCookie?.accessToken;
+
+  if (tokenToRevoke) {
+    await revokeDriveToken(tokenToRevoke);
   }
 
   const response = NextResponse.json({ ok: true });
-  removeCookieDriveAccount(
-    response,
-    accountId,
-    cookieAccounts.map((a) => a.id)
-  );
+  if (targetCookie) {
+    removeCookieDriveAccount(
+      response,
+      accountId,
+      cookieAccounts.map((a) => a.id)
+    );
+  }
   return response;
 }

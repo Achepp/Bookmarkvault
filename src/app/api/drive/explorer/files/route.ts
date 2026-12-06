@@ -21,7 +21,8 @@ export async function GET(request: Request) {
   const query = searchParams.get("q")?.trim() || "";
   const pageToken = searchParams.get("pageToken")?.trim() || undefined;
 
-  const { accounts, cookieAccounts } = await listAllConnectedDriveAccounts();
+  const { accounts, dbAccounts, cookieAccounts, userId } =
+    await listAllConnectedDriveAccounts();
   if (accounts.length === 0) {
     return NextResponse.json({ items: [], nextPageToken: null });
   }
@@ -34,7 +35,11 @@ export async function GET(request: Request) {
       const perAccountResults = await Promise.all(
         accounts.map(async (acc) => {
           try {
-            const resolved = await resolveDriveAccountToken(acc.id, cookieAccounts);
+            const resolved = await resolveDriveAccountToken(acc.id, {
+              dbAccounts,
+              cookieAccounts,
+              userId,
+            });
             if (resolved.refreshedCookieAccount) {
               refreshedToSave.push(resolved.refreshedCookieAccount);
             }
@@ -76,7 +81,11 @@ export async function GET(request: Request) {
       );
     }
 
-    const resolved = await resolveDriveAccountToken(accountId, cookieAccounts);
+    const resolved = await resolveDriveAccountToken(accountId, {
+      dbAccounts,
+      cookieAccounts,
+      userId,
+    });
     if (resolved.refreshedCookieAccount) {
       refreshedToSave.push(resolved.refreshedCookieAccount);
     }
@@ -109,7 +118,8 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   const contentType = request.headers.get("content-type") || "";
-  const { accounts, cookieAccounts } = await listAllConnectedDriveAccounts();
+  const { accounts, dbAccounts, cookieAccounts, userId } =
+    await listAllConnectedDriveAccounts();
   const existingIds = cookieAccounts.map((a) => a.id);
 
   if (contentType.includes("application/json")) {
@@ -141,7 +151,11 @@ export async function POST(request: Request) {
     }
 
     try {
-      const resolved = await resolveDriveAccountToken(body.accountId, cookieAccounts);
+      const resolved = await resolveDriveAccountToken(body.accountId, {
+        dbAccounts,
+        cookieAccounts,
+        userId,
+      });
       const created = await createDriveSubfolder(
         resolved.accessToken,
         body.name.trim(),
@@ -205,7 +219,11 @@ export async function POST(request: Request) {
   }
 
   try {
-    const resolved = await resolveDriveAccountToken(accountId, cookieAccounts);
+    const resolved = await resolveDriveAccountToken(accountId, {
+      dbAccounts,
+      cookieAccounts,
+      userId,
+    });
     const buffer = Buffer.from(await file.arrayBuffer());
     const uploaded = await uploadFileToDrive(resolved.accessToken, {
       buffer,

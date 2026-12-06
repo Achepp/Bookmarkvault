@@ -10,8 +10,11 @@ import {
   fetchGoogleUserProfile,
 } from "@/lib/google/drive";
 import {
+  getCurrentUserId,
   makeAccountId,
   readCookieDriveAccounts,
+  readSupabaseDriveAccounts,
+  upsertSupabaseDriveAccount,
   writeCookieDriveAccount,
 } from "@/lib/google/drive-accounts";
 import { encryptSecret } from "@/lib/security/crypto";
@@ -56,25 +59,42 @@ export async function GET(request: Request) {
         throw new Error("Could not read Google account email.");
       }
 
-      const existingAccounts = await readCookieDriveAccounts();
+      const [userId, existingCookieAccounts] = await Promise.all([
+        getCurrentUserId(),
+        readCookieDriveAccounts(),
+      ]);
+      const existingDbAccounts = userId
+        ? await readSupabaseDriveAccounts(userId)
+        : [];
+
       const accountId = makeAccountId(profile.email);
-      const previous = existingAccounts.find((a) => a.id === accountId);
+      const previous =
+        existingDbAccounts.find((a) => a.id === accountId) ??
+        existingCookieAccounts.find((a) => a.id === accountId);
+
+      const storedAccount = {
+        id: accountId,
+        email: profile.email,
+        name: profile.name ?? previous?.name ?? null,
+        picture: profile.picture ?? previous?.picture ?? null,
+        accessToken: tokens.accessToken,
+        refreshToken: tokens.refreshToken ?? previous?.refreshToken ?? null,
+        expiresAt: new Date(Date.now() + tokens.expiresIn * 1000).toISOString(),
+        connectedAt: previous?.connectedAt ?? new Date().toISOString(),
+      };
+
+      const savedToDb = userId
+        ? await upsertSupabaseDriveAccount(userId, storedAccount, tokens.scope)
+        : false;
 
       const response = NextResponse.redirect(`${origin}${nextPath}?drive_added=1`);
-      writeCookieDriveAccount(
-        response,
-        {
-          id: accountId,
-          email: profile.email,
-          name: profile.name ?? previous?.name ?? null,
-          picture: profile.picture ?? previous?.picture ?? null,
-          accessToken: tokens.accessToken,
-          refreshToken: tokens.refreshToken ?? previous?.refreshToken ?? null,
-          expiresAt: new Date(Date.now() + tokens.expiresIn * 1000).toISOString(),
-          connectedAt: new Date().toISOString(),
-        },
-        existingAccounts.map((a) => a.id)
-      );
+      if (!savedToDb) {
+        writeCookieDriveAccount(
+          response,
+          storedAccount,
+          existingCookieAccounts.map((a) => a.id)
+        );
+      }
       response.cookies.delete("bv_drive_oauth_state");
       return response;
     } catch (err) {

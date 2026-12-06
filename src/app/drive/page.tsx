@@ -39,7 +39,7 @@ interface DriveAccount {
   email: string;
   name: string | null;
   picture: string | null;
-  source: "cookie" | "primary";
+  source: "db" | "cookie" | "primary";
   quota: DriveStorageQuota | null;
 }
 
@@ -705,7 +705,7 @@ function DriveExplorerContent() {
                         </div>
                       </button>
 
-                      {acc.source === "cookie" && (
+                      {acc.source !== "primary" && (
                         <button
                           type="button"
                           disabled={busyAction}

@@ -31,7 +31,7 @@ export async function GET(
   const existingIds = cookieAccounts.map((a) => a.id);
 
   try {
-    const resolved = await resolveDriveAccountToken(accountId, cookieAccounts);
+    const resolved = await resolveDriveAccountToken(accountId, { cookieAccounts });
     const meta = await getDriveFileMetadata(resolved.accessToken, fileId);
 
     if (mode === "text") {
@@ -130,7 +130,7 @@ export async function PATCH(
   const existingIds = cookieAccounts.map((a) => a.id);
 
   try {
-    const resolved = await resolveDriveAccountToken(accountId, cookieAccounts);
+    const resolved = await resolveDriveAccountToken(accountId, { cookieAccounts });
     let updatedMeta = null;
 
     if (typeof body.name === "string" && body.name.trim()) {
@@ -200,7 +200,7 @@ export async function DELETE(
   const existingIds = cookieAccounts.map((a) => a.id);
 
   try {
-    const resolved = await resolveDriveAccountToken(accountId, cookieAccounts);
+    const resolved = await resolveDriveAccountToken(accountId, { cookieAccounts });
     await trashDriveFile(resolved.accessToken, fileId);
 
     const response = NextResponse.json({ ok: true });
