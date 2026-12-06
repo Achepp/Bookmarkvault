@@ -208,7 +208,7 @@ export default function HomePage() {
 
         {/* Dual Hero Cards matching design.png */}
         <section aria-label="Vault and Drive overview">
-          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 sm:gap-4">
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-4">
             <VaultHeroCard
               totalCount={bookmarks.length}
               secondaryCountLabel={`${folders.length} folders`}
@@ -322,17 +322,17 @@ export default function HomePage() {
               </Link>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-              {folders.slice(0, 6).map((folder) => {
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {folders.slice(0, 8).map((folder) => {
                 const count = bookmarks.filter((b) => b.folder_id === folder.id).length;
                 return (
                   <Link
                     key={folder.id}
                     href={`/folders/${folder.id}`}
-                    className="flex items-center gap-3 rounded-2xl border border-[#DCE4F0] bg-white p-3.5 transition hover:border-[#1D5FD6]/40 dark:border-[#253352] dark:bg-[#131C2E]"
+                    className="flex items-center gap-3 rounded-2xl border border-[#DCE4F0] bg-white p-3.5 transition hover:border-[#1D5FD6]/40 active:scale-[0.99] dark:border-[#253352] dark:bg-[#131C2E]"
                   >
-                    <FolderBadgeIcon variant="folder" size={40} tintColor={folder.color} />
-                    <div className="min-w-0 flex-1">
+                    <FolderBadgeIcon variant="folder" size={44} tintColor={folder.color} />
+                    <div className="min-w-0">
                       <p className="truncate text-sm font-bold text-[#0F172A] dark:text-[#F8FAFC]">
                         {folder.name}
                       </p>
