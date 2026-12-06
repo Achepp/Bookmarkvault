@@ -200,23 +200,46 @@ export function DriveHeroCard() {
   const { mode, driveConnection, driveQuota, connectDrive, syncDrive, refresh } = useVault();
   const [refreshing, setRefreshing] = useState(false);
   const [syncFeedback, setSyncFeedback] = useState<string | null>(null);
+  const [multiAccounts, setMultiAccounts] = useState<
+    Array<{ id: string; email: string; quota: { usedBytes: number; limitBytes: number | null } | null }>
+  >([]);
   const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
+    let active = true;
+    fetch("/api/drive/accounts", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (active && Array.isArray(d?.accounts)) {
+          setMultiAccounts(d.accounts);
+        }
+      })
+      .catch(() => undefined);
     return () => {
+      active = false;
       if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
     };
-  }, []);
+  }, [driveConnection?.connection_status]);
 
   const status = driveConnection?.connection_status || "disconnected";
-  const isConnected = status === "connected";
-  const needsReconnect = status === "needs_reconnect";
+  const accountCount = multiAccounts.length;
+  const isConnected = status === "connected" || accountCount > 0;
+  const needsReconnect = !isConnected && status === "needs_reconnect";
 
-  const usedLabel = driveQuota ? formatBytes(driveQuota.usedBytes) : "0 B";
-  const limitLabel = driveQuota?.limitBytes ? formatBytes(driveQuota.limitBytes) : "Personal Drive";
+  const combinedUsed =
+    accountCount > 0
+      ? multiAccounts.reduce((sum, a) => sum + (a.quota?.usedBytes ?? 0), 0)
+      : driveQuota?.usedBytes ?? 0;
+  const combinedLimit =
+    accountCount > 0
+      ? multiAccounts.reduce((sum, a) => sum + (a.quota?.limitBytes ?? 0), 0) || null
+      : driveQuota?.limitBytes ?? null;
+
+  const usedLabel = formatBytes(combinedUsed);
+  const limitLabel = combinedLimit ? formatBytes(combinedLimit) : "Personal Drive";
   const quotaPct =
-    driveQuota?.limitBytes && driveQuota.limitBytes > 0
-      ? Math.min(100, Math.max(4, Math.round((driveQuota.usedBytes / driveQuota.limitBytes) * 100)))
+    combinedLimit && combinedLimit > 0
+      ? Math.min(100, Math.max(4, Math.round((combinedUsed / combinedLimit) * 100)))
       : isConnected
       ? 24
       : 0;
@@ -266,7 +289,7 @@ export function DriveHeroCard() {
             {isConnected ? (
               <>
                 <CheckCircle2 className="h-2.5 w-2.5 sm:h-3 sm:w-3" />
-                Connected
+                {accountCount > 1 ? `${accountCount} Akun` : "Connected"}
               </>
             ) : needsReconnect ? (
               <>
@@ -284,8 +307,12 @@ export function DriveHeroCard() {
         <p className="mt-0.5 truncate text-[11px] font-medium text-white/90 sm:text-xs">
           {syncFeedback
             ? syncFeedback
+            : accountCount > 1
+            ? multiAccounts.map((a) => a.email).join(", ")
             : isConnected
-            ? driveConnection?.google_account_email || "Bookmark Vault folder ready"
+            ? multiAccounts[0]?.email ||
+              driveConnection?.google_account_email ||
+              "Bookmark Vault folder ready"
             : mode === "local-preview"
             ? "Local device storage active"
             : "Connect personal Drive for files"}
@@ -308,10 +335,10 @@ export function DriveHeroCard() {
       <div className="mt-3 flex items-center justify-between gap-1 sm:mt-4 sm:gap-2">
         {isConnected ? (
           <Link
-            href="/settings"
+            href="/drive"
             className="inline-flex min-h-[36px] items-center justify-center rounded-full bg-white px-3 text-xs font-bold text-[#5B4AD1] transition hover:bg-[#F8FAFC] active:scale-[0.98] sm:min-h-[44px] sm:px-5 sm:text-sm"
           >
-            Manage
+            Open Drive
           </Link>
         ) : (
           <button
@@ -325,8 +352,8 @@ export function DriveHeroCard() {
         )}
 
         <Link
-          href="/settings"
-          aria-label="Drive connection settings"
+          href="/drive"
+          aria-label="Open Multi-Account Google Drive Manager"
           className="flex min-h-[36px] items-center px-1 text-[11px] font-semibold tracking-widest text-white/85 transition hover:text-white sm:min-h-[44px] sm:px-2 sm:text-xs"
         >
           &gt;&gt;&gt;

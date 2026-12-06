@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   FolderOpen,
+  HardDrive,
   Home,
   LayoutGrid,
   Plus,
@@ -21,6 +22,7 @@ const SIDEBAR_ITEMS = [
   { href: "/", label: "Home", icon: Home },
   { href: "/browse", label: "Browse", icon: LayoutGrid },
   { href: "/folders", label: "Folders", icon: FolderOpen },
+  { href: "/drive", label: "G Drive", icon: HardDrive },
   { href: "/favorites", label: "Favorites", icon: Star },
   { href: "/search", label: "Search", icon: Search },
   { href: "/settings", label: "Settings", icon: Settings },

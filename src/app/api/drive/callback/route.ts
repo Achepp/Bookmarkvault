@@ -7,7 +7,13 @@ import {
   ensureVaultFolders,
   exchangeDriveCode,
   fetchGoogleUserEmail,
+  fetchGoogleUserProfile,
 } from "@/lib/google/drive";
+import {
+  makeAccountId,
+  readCookieDriveAccounts,
+  writeCookieDriveAccount,
+} from "@/lib/google/drive-accounts";
 import { encryptSecret } from "@/lib/security/crypto";
 import { recordAuditEvent } from "@/lib/analytics/audit";
 
@@ -18,18 +24,7 @@ export async function GET(request: Request) {
   const oauthError = searchParams.get("error");
   const origin = process.env.NEXT_PUBLIC_APP_URL?.trim() || new URL(request.url).origin;
 
-  if (oauthError) {
-    return NextResponse.redirect(`${origin}/settings?drive_error=${encodeURIComponent(oauthError)}`);
-  }
-
-  if (!isSupabaseServerConfigured()) {
-    return NextResponse.redirect(`${origin}/settings?drive_error=not_configured`);
-  }
-
-  const cookieStore = await cookies();
-  const storedCsrf = cookieStore.get("bv_drive_oauth_state")?.value;
-
-  let parsedState: { csrf?: string; next?: string } = {};
+  let parsedState: { csrf?: string; next?: string; mode?: string } = {};
   try {
     if (stateRaw) {
       parsedState = JSON.parse(Buffer.from(stateRaw, "base64url").toString("utf8"));
@@ -38,10 +33,62 @@ export async function GET(request: Request) {
     return NextResponse.redirect(`${origin}/settings?drive_error=invalid_state`);
   }
 
-  const nextPath = parsedState.next?.startsWith("/") ? parsedState.next : "/settings";
+  const isMultiCookie = parsedState.mode === "multi_cookie";
+  const defaultNext = isMultiCookie ? "/drive" : "/settings";
+  const nextPath = parsedState.next?.startsWith("/") ? parsedState.next : defaultNext;
+
+  if (oauthError) {
+    return NextResponse.redirect(`${origin}${nextPath}?drive_error=${encodeURIComponent(oauthError)}`);
+  }
+
+  const cookieStore = await cookies();
+  const storedCsrf = cookieStore.get("bv_drive_oauth_state")?.value;
 
   if (!storedCsrf || !parsedState.csrf || storedCsrf !== parsedState.csrf || !code) {
     return NextResponse.redirect(`${origin}${nextPath}?drive_error=csrf_mismatch`);
+  }
+
+  if (isMultiCookie) {
+    try {
+      const tokens = await exchangeDriveCode(code);
+      const profile = await fetchGoogleUserProfile(tokens.accessToken);
+      if (!profile.email) {
+        throw new Error("Could not read Google account email.");
+      }
+
+      const existingAccounts = await readCookieDriveAccounts();
+      const accountId = makeAccountId(profile.email);
+      const previous = existingAccounts.find((a) => a.id === accountId);
+
+      const response = NextResponse.redirect(`${origin}${nextPath}?drive_added=1`);
+      writeCookieDriveAccount(
+        response,
+        {
+          id: accountId,
+          email: profile.email,
+          name: profile.name ?? previous?.name ?? null,
+          picture: profile.picture ?? previous?.picture ?? null,
+          accessToken: tokens.accessToken,
+          refreshToken: tokens.refreshToken ?? previous?.refreshToken ?? null,
+          expiresAt: new Date(Date.now() + tokens.expiresIn * 1000).toISOString(),
+          connectedAt: new Date().toISOString(),
+        },
+        existingAccounts.map((a) => a.id)
+      );
+      response.cookies.delete("bv_drive_oauth_state");
+      return response;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "drive_connect_failed";
+      const response = NextResponse.redirect(
+        `${origin}${nextPath}?drive_error=${encodeURIComponent(message)}`
+      );
+      response.cookies.delete("bv_drive_oauth_state");
+      return response;
+    }
+  }
+
+  if (!isSupabaseServerConfigured()) {
+    return NextResponse.redirect(`${origin}/settings?drive_error=not_configured`);
   }
 
   const supabase = await createSupabaseServerClient();

@@ -4,6 +4,8 @@ import type { DriveStorageQuota } from "@/types/bookmark";
 
 const DRIVE_FILE_SCOPE = "https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email";
 const DRIVE_FULL_SCOPE = "https://www.googleapis.com/auth/drive https://www.googleapis.com/auth/userinfo.email";
+export const DRIVE_MULTI_SCOPE =
+  "https://www.googleapis.com/auth/drive https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile";
 
 export function getConfiguredDriveRootFolderId(): string | null {
   const raw = process.env.GOOGLE_DRIVE_ROOT_FOLDER_ID?.trim();
@@ -30,7 +32,10 @@ export function isGoogleDriveConfigured(): boolean {
   );
 }
 
-export function buildDriveAuthUrl(state: string): string {
+export function buildDriveAuthUrl(
+  state: string,
+  options?: { scope?: string; prompt?: string }
+): string {
   const clientId = process.env.GOOGLE_CLIENT_ID?.trim();
   const redirectUri = process.env.GOOGLE_DRIVE_REDIRECT_URI?.trim();
   if (!clientId || !redirectUri) {
@@ -41,9 +46,9 @@ export function buildDriveAuthUrl(state: string): string {
     client_id: clientId,
     redirect_uri: redirectUri,
     response_type: "code",
-    scope: getDriveScope(),
+    scope: options?.scope || getDriveScope(),
     access_type: "offline",
-    prompt: "consent",
+    prompt: options?.prompt || "consent",
     include_granted_scopes: "true",
     state,
   });
@@ -131,13 +136,26 @@ export async function revokeDriveToken(token: string): Promise<void> {
   }).catch(() => undefined);
 }
 
-export async function fetchGoogleUserEmail(accessToken: string): Promise<string | null> {
+export async function fetchGoogleUserProfile(accessToken: string): Promise<{
+  email: string | null;
+  name: string | null;
+  picture: string | null;
+}> {
   const res = await fetch("https://www.googleapis.com/oauth2/v2/userinfo", {
     headers: { Authorization: `Bearer ${accessToken}` },
   });
-  if (!res.ok) return null;
+  if (!res.ok) return { email: null, name: null, picture: null };
   const data = await res.json();
-  return typeof data.email === "string" ? data.email : null;
+  return {
+    email: typeof data.email === "string" ? data.email : null,
+    name: typeof data.name === "string" ? data.name : null,
+    picture: typeof data.picture === "string" ? data.picture : null,
+  };
+}
+
+export async function fetchGoogleUserEmail(accessToken: string): Promise<string | null> {
+  const profile = await fetchGoogleUserProfile(accessToken);
+  return profile.email;
 }
 
 export async function getValidDriveToken(userId: string): Promise<string> {
@@ -474,6 +492,212 @@ export async function listDriveFilesInFolders(
   }
 
   return Array.from(filesById.values());
+}
+
+export interface DriveExplorerItem {
+  id: string;
+  name: string;
+  mimeType: string;
+  isFolder: boolean;
+  size: number | null;
+  webViewLink: string | null;
+  iconLink: string | null;
+  thumbnailLink: string | null;
+  createdTime: string | null;
+  modifiedTime: string | null;
+  parents: string[];
+}
+
+const EXPLORER_FILE_FIELDS =
+  "id,name,mimeType,size,webViewLink,iconLink,thumbnailLink,createdTime,modifiedTime,parents";
+
+function mapDriveExplorerItem(item: Record<string, unknown>): DriveExplorerItem {
+  const mimeType = String(item.mimeType || "application/octet-stream");
+  const parsedSize =
+    item.size !== undefined && item.size !== null ? Number(item.size) : null;
+  return {
+    id: String(item.id),
+    name: String(item.name || "Untitled"),
+    mimeType,
+    isFolder: mimeType === "application/vnd.google-apps.folder",
+    size: Number.isFinite(parsedSize) ? parsedSize : null,
+    webViewLink: typeof item.webViewLink === "string" ? item.webViewLink : null,
+    iconLink: typeof item.iconLink === "string" ? item.iconLink : null,
+    thumbnailLink: typeof item.thumbnailLink === "string" ? item.thumbnailLink : null,
+    createdTime: typeof item.createdTime === "string" ? item.createdTime : null,
+    modifiedTime: typeof item.modifiedTime === "string" ? item.modifiedTime : null,
+    parents: Array.isArray(item.parents) ? item.parents.map(String) : [],
+  };
+}
+
+export async function browseDriveItems(
+  accessToken: string,
+  opts: {
+    folderId?: string;
+    query?: string;
+    pageToken?: string;
+    pageSize?: number;
+  } = {}
+): Promise<{ items: DriveExplorerItem[]; nextPageToken: string | null }> {
+  const escapedQuery = opts.query?.trim().replace(/'/g, "\\'");
+  const parentId = (opts.folderId?.trim() || "root").replace(/'/g, "\\'");
+  const q = escapedQuery
+    ? `name contains '${escapedQuery}' and trashed = false`
+    : `'${parentId}' in parents and trashed = false`;
+
+  const params = new URLSearchParams({
+    q,
+    fields: `nextPageToken,files(${EXPLORER_FILE_FIELDS})`,
+    orderBy: "folder,modifiedTime desc",
+    pageSize: String(Math.min(100, Math.max(1, opts.pageSize ?? 50))),
+    supportsAllDrives: "true",
+    includeItemsFromAllDrives: "true",
+  });
+  if (opts.pageToken) params.set("pageToken", opts.pageToken);
+
+  const res = await fetch(`${DRIVE_FILES_URL}?${params.toString()}`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(
+      data?.error?.message || `Failed to list Google Drive items (${res.status}).`
+    );
+  }
+
+  const rawFiles = Array.isArray(data.files) ? data.files : [];
+  return {
+    items: rawFiles
+      .filter((f: unknown): f is Record<string, unknown> => Boolean(f && typeof f === "object" && (f as Record<string, unknown>).id))
+      .map(mapDriveExplorerItem),
+    nextPageToken: typeof data.nextPageToken === "string" ? data.nextPageToken : null,
+  };
+}
+
+export async function getDriveFileMetadata(
+  accessToken: string,
+  fileId: string
+): Promise<DriveExplorerItem> {
+  const res = await fetch(
+    `${DRIVE_FILES_URL}/${encodeURIComponent(fileId)}?supportsAllDrives=true&fields=${encodeURIComponent(EXPLORER_FILE_FIELDS)}`,
+    {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    }
+  );
+  const data = await res.json();
+  if (!res.ok || !data?.id) {
+    throw new Error(data?.error?.message || "Failed to read Drive file metadata.");
+  }
+  return mapDriveExplorerItem(data);
+}
+
+export async function createDriveSubfolder(
+  accessToken: string,
+  name: string,
+  parentId?: string
+): Promise<DriveExplorerItem> {
+  const cleanParent = parentId?.trim() || "root";
+  const res = await fetch(
+    `${DRIVE_FILES_URL}?supportsAllDrives=true&fields=${encodeURIComponent(EXPLORER_FILE_FIELDS)}`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        name: name.trim(),
+        mimeType: "application/vnd.google-apps.folder",
+        parents: [cleanParent],
+      }),
+    }
+  );
+  const data = await res.json();
+  if (!res.ok || !data?.id) {
+    throw new Error(data?.error?.message || "Failed to create folder in Google Drive.");
+  }
+  return mapDriveExplorerItem(data);
+}
+
+export async function renameDriveFile(
+  accessToken: string,
+  fileId: string,
+  newName: string
+): Promise<DriveExplorerItem> {
+  const res = await fetch(
+    `${DRIVE_FILES_URL}/${encodeURIComponent(fileId)}?supportsAllDrives=true&fields=${encodeURIComponent(EXPLORER_FILE_FIELDS)}`,
+    {
+      method: "PATCH",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ name: newName.trim() }),
+    }
+  );
+  const data = await res.json();
+  if (!res.ok || !data?.id) {
+    throw new Error(data?.error?.message || "Failed to rename Drive item.");
+  }
+  return mapDriveExplorerItem(data);
+}
+
+export async function updateDriveFileContent(
+  accessToken: string,
+  fileId: string,
+  content: string,
+  mimeType: string
+): Promise<{
+  id: string;
+  name: string;
+  size: number | null;
+  modifiedTime: string | null;
+}> {
+  const res = await fetch(
+    `${DRIVE_UPLOAD_URL}/${encodeURIComponent(fileId)}?uploadType=media&supportsAllDrives=true&fields=id,name,size,modifiedTime`,
+    {
+      method: "PATCH",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": mimeType || "text/plain; charset=utf-8",
+      },
+      body: content,
+    }
+  );
+  const data = await res.json();
+  if (!res.ok || !data?.id) {
+    throw new Error(data?.error?.message || "Failed to update file content in Google Drive.");
+  }
+  const parsedSize =
+    data.size !== undefined && data.size !== null ? Number(data.size) : null;
+  return {
+    id: String(data.id),
+    name: String(data.name || ""),
+    size: Number.isFinite(parsedSize) ? parsedSize : null,
+    modifiedTime: typeof data.modifiedTime === "string" ? data.modifiedTime : null,
+  };
+}
+
+export async function trashDriveFile(
+  accessToken: string,
+  fileId: string
+): Promise<void> {
+  const res = await fetch(
+    `${DRIVE_FILES_URL}/${encodeURIComponent(fileId)}?supportsAllDrives=true`,
+    {
+      method: "PATCH",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ trashed: true }),
+    }
+  );
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data?.error?.message || "Failed to move file to Google Drive Trash.");
+  }
 }
 
 export async function getDriveQuota(accessToken: string): Promise<DriveStorageQuota | null> {
