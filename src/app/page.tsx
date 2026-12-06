@@ -172,36 +172,23 @@ export default function HomePage() {
           </div>
         </header>
 
-        {/* Greeting + Quick Search */}
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="text-sm font-semibold text-[#475569] dark:text-[#94A3B8]">
-              Hello,
-            </p>
-            <h1 className="text-2xl font-extrabold tracking-tight text-[#0F172A] sm:text-[28px] dark:text-[#F8FAFC]">
-              {displayName}
-            </h1>
-            <p className="mt-0.5 text-sm font-medium text-[#475569] dark:text-[#94A3B8]">
-              Organize your links, images, and Drive files in one vault.
-            </p>
-          </div>
+        {/* Search Trigger Bar + Filter */}
+        <div className="flex items-center gap-2.5">
+          <Link
+            href="/search"
+            className="flex min-h-[48px] flex-1 items-center gap-3 rounded-2xl border border-[#DCE4F0] bg-white px-4 text-sm font-medium text-[#475569] transition hover:border-[#1D5FD6]/40 dark:border-[#253352] dark:bg-[#131C2E] dark:text-[#94A3B8]"
+          >
+            <Search className="h-4 w-4 shrink-0 text-[#1D5FD6] dark:text-[#60A5FA]" />
+            <span className="truncate">Search</span>
+          </Link>
           <Link
             href="/browse"
             aria-label="Filter and sort bookmarks"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#DCE4F0] bg-white text-[#0F172A] transition hover:bg-[#EEF3FA] dark:border-[#253352] dark:bg-[#131C2E] dark:text-[#F8FAFC] dark:hover:bg-[#1B2740]"
+            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-[#DCE4F0] bg-white text-[#0F172A] transition hover:bg-[#EEF3FA] dark:border-[#253352] dark:bg-[#131C2E] dark:text-[#F8FAFC] dark:hover:bg-[#1B2740]"
           >
             <SlidersHorizontal className="h-4 w-4" />
           </Link>
         </div>
-
-        {/* Search Trigger Bar */}
-        <Link
-          href="/search"
-          className="flex min-h-[48px] items-center gap-3 rounded-2xl border border-[#DCE4F0] bg-white px-4 text-sm font-medium text-[#475569] transition hover:border-[#1D5FD6]/40 dark:border-[#253352] dark:bg-[#131C2E] dark:text-[#94A3B8]"
-        >
-          <Search className="h-4 w-4 text-[#1D5FD6] dark:text-[#60A5FA]" />
-          <span>Search titles, URLs, filenames, or #tags...</span>
-        </Link>
 
         {error && (
           <div
@@ -221,7 +208,7 @@ export default function HomePage() {
 
         {/* Dual Hero Cards matching design.png */}
         <section aria-label="Vault and Drive overview">
-          <div className="no-scrollbar flex snap-x snap-mandatory gap-4 overflow-x-auto pb-2 sm:grid sm:grid-cols-2 sm:overflow-visible sm:pb-0">
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 sm:gap-4">
             <VaultHeroCard
               totalCount={bookmarks.length}
               secondaryCountLabel={`${folders.length} folders`}

@@ -49,7 +49,7 @@ export function VaultHeroCard({
   return (
     <div
       className={`hero-vault-gradient relative flex flex-col justify-between rounded-[22px] p-5 text-white ${
-        fullWidth ? "w-full" : "min-w-[248px] flex-1 snap-start sm:min-w-0"
+        fullWidth ? "w-full" : "w-full min-w-0"
       }`}
     >
       <div className="flex items-start justify-between gap-3">
@@ -182,7 +182,7 @@ export function DriveHeroCard() {
   }
 
   return (
-    <div className="hero-drive-gradient relative flex min-w-[248px] flex-1 snap-start flex-col justify-between rounded-[22px] p-5 text-white sm:min-w-0">
+    <div className="hero-drive-gradient relative flex w-full min-w-0 flex-col justify-between rounded-[22px] p-5 text-white">
       <div className="flex items-start justify-between gap-3">
         <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white/95 shadow-sm">
           <GoogleDriveGlyph size={26} />
