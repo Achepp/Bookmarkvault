@@ -208,16 +208,16 @@ export function AppShell({
           </div>
 
           <Link
-            href="/favorites"
+            href="/drive"
             className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[11px] font-bold ${
-              pathname.startsWith("/favorites")
+              pathname.startsWith("/drive")
                 ? "text-[#1D5FD6] dark:text-[#60A5FA]"
                 : "text-[#475569] dark:text-[#94A3B8]"
             }`}
           >
-            <Star className="h-5 w-5" />
-            <span>Favorites</span>
-            {pathname.startsWith("/favorites") && (
+            <HardDrive className="h-5 w-5" />
+            <span>G Drive</span>
+            {pathname.startsWith("/drive") && (
               <span className="h-1 w-1 rounded-full bg-[#1D5FD6] dark:bg-[#60A5FA]" />
             )}
           </Link>
