@@ -1,0 +1,714 @@
+# PRODUCT REQUIREMENTS DOCUMENT (PRD)
+# BOOKMARK VAULT
+## Personal Link, Image & File Manager
+
+Dokumen: Bookmark Vault PRD
+Versi: 1.0 – Final MVP Specification
+Tanggal: 6 Desember 2026
+Status: Siap menjadi acuan desain dan pengembangan MVP
+
+---
+
+## 1. Ringkasan Produk
+
+Bookmark Vault adalah aplikasi personal digital library berbasis Progressive Web App (PWA) untuk menyimpan, mengatur, mencari, dan membuka kembali link website, gambar, serta file dalam satu tempat.
+
+Aplikasi menggunakan Google Drive pribadi milik masing-masing pengguna sebagai penyimpanan file fisik. Supabase digunakan untuk autentikasi aplikasi, metadata bookmark, folder, tag, status sinkronisasi, dan relasi data.
+
+Aplikasi dapat digunakan melalui browser mobile dan dipasang ke home screen seperti aplikasi. Pengguna dapat menambahkan item melalui form di aplikasi maupun melalui fitur Share dari aplikasi lain yang mendukung Web Share Target.
+
+Nama produk: Bookmark Vault
+Platform: Mobile-first PWA
+Model pengguna: Personal account
+Penyimpanan file: Google Drive pribadi setiap pengguna
+Database metadata: Supabase PostgreSQL
+Metode input: Manual in-app + Share to Bookmark
+Gaya desain: Modern minimalis
+
+## 2. Tujuan dan Masalah Pengguna
+
+### Masalah
+- Link penting tersebar di browser, chat, dan catatan.
+- Gambar serta dokumen tersebar di galeri dan folder download.
+- Pengguna sulit menemukan kembali referensi lama.
+- Bookmark tidak memiliki kategori, tag, dan catatan terpusat.
+- File dapat memenuhi penyimpanan perangkat.
+
+### Tujuan
+1. Menyatukan link, gambar, dan file dalam satu aplikasi.
+2. Menyimpan file gambar dan dokumen di Google Drive pribadi.
+3. Memudahkan pengelompokan melalui folder dan tag.
+4. Menyediakan pencarian lintas tipe bookmark.
+5. Mendukung penyimpanan cepat dari aplikasi lain melalui Share.
+6. Menyediakan pengalaman mobile yang ringan, responsif, dan mudah dipahami.
+
+### Bukan Tujuan MVP
+- Penyimpanan file pada server aplikasi.
+- Kolaborasi tim dan shared workspace.
+- Public sharing sebagai default.
+- OCR, AI summarization, atau rekomendasi otomatis.
+- Sinkronisasi dua arah untuk semua folder Google Drive.
+- Aplikasi native iOS/Android terpisah.
+
+## 3. Keputusan Produk yang Telah Ditetapkan
+
+| Area | Keputusan |
+|---|---|
+| Platform | PWA |
+| Penyimpanan | Google Drive masing-masing pengguna |
+| Input bookmark | Manual dan Share to Bookmark |
+| Desain | Modern minimalis |
+| Backend | Next.js API/server actions |
+| Database | Supabase PostgreSQL |
+| UI | Tailwind CSS + shadcn/ui |
+| Hosting | Vercel atau hosting Node.js yang sesuai |
+| Autentikasi | Google OAuth untuk login aplikasi |
+| File storage | Google Drive API |
+
+## 4. Persona dan Kebutuhan Pengguna
+
+### Persona utama
+Pengguna individu yang sering menyimpan referensi digital untuk pekerjaan, kuliah, riset, desain, pengembangan software, atau kebutuhan pribadi.
+
+### Kebutuhan
+- Menyimpan URL dengan cepat.
+- Menyimpan gambar dari galeri atau aplikasi lain.
+- Mengunggah PDF, dokumen Office, arsip, dan file lainnya.
+- Mengelompokkan item dalam folder dan tag.
+- Menandai item penting sebagai favorit.
+- Mencari berdasarkan judul, URL, nama file, deskripsi, atau tag.
+- Membuka kembali file dari Google Drive.
+- Mengetahui status koneksi Drive dan status upload.
+
+## 5. Ruang Lingkup Fitur
+
+### 5.1 Autentikasi dan Onboarding
+- Login menggunakan Google.
+- Membuat profil pengguna di Supabase.
+- Meminta persetujuan koneksi Google Drive secara terpisah bila scope Drive belum diberikan.
+- Menampilkan akun Google yang terhubung.
+- Membuat folder root `Bookmark Vault` di Drive pengguna.
+- Menyediakan status koneksi: Connected, Needs Reconnect, atau Disconnected.
+- Menyediakan proses disconnect dan pencabutan akses.
+
+### 5.2 Simpan Link
+- Input URL.
+- Validasi URL dan normalisasi skema.
+- Mengambil metadata Open Graph: title, description, image, dan site name jika tersedia.
+- Menyediakan fallback judul dari hostname atau URL.
+- Pengguna dapat mengubah judul dan deskripsi.
+- Menambahkan folder, tag, dan catatan.
+- Menandai favorit.
+- Menyimpan URL dan metadata ke Supabase; link tidak perlu diunggah ke Drive.
+- Menampilkan favicon/domain dan thumbnail jika tersedia.
+- Membuka URL di tab baru.
+
+### 5.3 Simpan Gambar
+- Memilih gambar dari galeri/perangkat.
+- Mendukung JPG, JPEG, PNG, WEBP, GIF; HEIC dapat ditambahkan setelah validasi dukungan konversi.
+- Menampilkan preview sebelum upload.
+- Mengisi judul, deskripsi, folder, tag, dan favorit.
+- Mengunggah file asli ke folder Drive `Bookmark Vault/Images`.
+- Menyimpan Drive file ID, nama, MIME type, ukuran, dan metadata di Supabase.
+- Menampilkan thumbnail/preview melalui mekanisme akses privat yang aman.
+- Mendukung retry jika upload gagal.
+
+### 5.4 Simpan File
+- Memilih file dari file picker perangkat.
+- Mendukung semua tipe file yang diizinkan kebijakan aplikasi; MVP memprioritaskan PDF, DOC/DOCX, XLS/XLSX, PPT/PPTX, TXT, CSV, ZIP, dan file umum.
+- Validasi ukuran dan MIME type di server.
+- Menampilkan nama, ukuran, ekstensi, dan tipe file.
+- Mengunggah file ke `Bookmark Vault/Files` atau subfolder sesuai aturan.
+- Menyimpan metadata dan Drive file ID di Supabase.
+- Preview PDF dan tipe yang didukung browser.
+- File lain dapat dibuka melalui Google Drive atau diunduh.
+- Retry upload dan status progress.
+
+### 5.5 Share to Bookmark (PWA)
+- Mendaftarkan Web Share Target pada manifest PWA.
+- Menerima shared URL dan teks dari aplikasi/browser yang mendukung share sheet.
+- Menerima file yang dibagikan jika browser, OS, dan aplikasi sumber mendukung file sharing melalui Web Share Target.
+- Setelah menerima share, tampilkan halaman `Save Shared Item` untuk konfirmasi judul, tipe, folder, tag, dan catatan.
+- URL dari share intent diproses sebagai link.
+- File yang diterima diproses sebagai image atau file berdasarkan MIME type.
+- Jika browser atau aplikasi sumber tidak mendukung share file ke PWA, sediakan instruksi alternatif: buka Bookmark Vault lalu pilih Upload.
+- Jangan mengklaim dukungan universal: kemampuan Web Share Target berbeda antar browser dan platform.
+- Jika aplikasi belum terpasang sebagai PWA atau share target tidak tersedia, pengguna tetap dapat menyalin URL dan menggunakan input manual.
+
+### 5.6 Folder dan Tag
+- Membuat, mengubah nama, dan menghapus folder.
+- Folder dapat memiliki warna/ikon opsional.
+- Bookmark dapat berada dalam satu folder utama.
+- Bookmark dapat memiliki banyak tag.
+- Penghapusan folder tidak otomatis menghapus file di Drive; item dipindahkan ke `Unfiled` atau meminta pilihan pengguna.
+- Tag dapat digunakan lintas folder.
+
+### 5.7 Search dan Filter
+- Pencarian global berdasarkan title, URL, description, filename, dan tag.
+- Filter tipe: All, Links, Images, Files.
+- Filter folder, tag, favorit, dan tanggal disimpan.
+- Urutan: terbaru, terlama, A–Z.
+- Empty state yang memberi arahan untuk menambah item.
+
+### 5.8 Favorites dan Recent
+- Toggle favorit pada kartu/detail.
+- Halaman Favorites.
+- Recent menampilkan bookmark berdasarkan updated/created time.
+- Perubahan favorit tersimpan ke Supabase.
+
+### 5.9 Detail dan Tindakan Bookmark
+- Melihat metadata lengkap.
+- Edit judul, deskripsi, catatan, folder, tag, dan favorit.
+- Link: Open Link, Copy URL.
+- Image: Preview, Download, Open in Drive.
+- File: Preview bila didukung, Download, Open in Drive.
+- Delete bookmark dengan konfirmasi.
+- Kebijakan hapus file Drive dijelaskan secara eksplisit sebelum tindakan permanen.
+
+### 5.10 Status Penyimpanan dan Sinkronisasi
+Status item:
+- Draft
+- Uploading
+- Processing
+- Saved
+- Failed
+- Needs Attention
+
+Untuk link, status Saved setelah metadata tersimpan.
+Untuk gambar/file, status Saved hanya setelah upload Drive berhasil dan metadata berhasil tercatat.
+Jika upload berhasil tetapi penyimpanan metadata gagal, simpan informasi operasi agar proses rekonsiliasi/retry dapat dilakukan tanpa mengunggah duplikat.
+
+## 6. Arsitektur Informasi dan Navigasi
+
+### Bottom Navigation (mobile)
+1. Home
+2. Browse
+3. Add (tombol utama)
+4. Favorites
+5. Settings
+
+### Struktur halaman
+- Splash / Loading
+- Login
+- Onboarding
+- Connect Google Drive
+- Home Dashboard
+- Browse All
+- Links
+- Images
+- Files
+- Folders
+- Folder Detail
+- Search Results
+- Add Bookmark
+- Save Shared Item
+- Upload Progress
+- Bookmark Detail
+- Edit Bookmark
+- Favorites
+- Settings
+- Account & Drive Connection
+- Storage Information
+- Help / About
+
+### Navigasi desktop
+Pada layar lebar, bottom navigation berubah menjadi sidebar. Konten utama menggunakan layout responsif dengan batas lebar yang nyaman dibaca.
+
+## 7. Spesifikasi UI/UX Mobile
+
+### 7.1 Prinsip visual
+- Modern, minimalis, bersih, dan mudah dipindai.
+- Background utama putih/off-white.
+- Aksen utama indigo atau violet; warna status menggunakan warna semantik.
+- Kartu dengan radius sedang, border halus, dan shadow minimal.
+- Ikon konsisten dari Lucide.
+- Tipografi sans-serif yang mudah dibaca.
+- Area sentuh minimal 44 x 44 px.
+- Mengutamakan satu tangan dan jangkauan ibu jari.
+- Mendukung Light Mode dan Dark Mode.
+- Hindari animasi berat; gunakan transisi singkat.
+
+### 7.2 Design tokens awal
+- Primary: Indigo/Violet.
+- Background light: #F8FAFC.
+- Surface: #FFFFFF.
+- Text primary: #0F172A.
+- Text secondary: #64748B.
+- Border: #E2E8F0.
+- Success: #16A34A.
+- Warning: #D97706.
+- Error: #DC2626.
+- Radius card: 16 px.
+- Radius input/button: 12 px.
+- Spacing dasar: kelipatan 4 px.
+- Font: Inter atau system sans-serif.
+
+### 7.3 Dashboard
+Komponen:
+- Header dengan logo/nama Bookmark Vault.
+- Avatar pengguna.
+- Indikator koneksi Google Drive.
+- Search bar.
+- Sapaan singkat dan ringkasan.
+- Tiga statistik: Links, Images, Files.
+- Quick actions: Add Link, Upload Image, Upload File.
+- Section Recently Saved.
+- Section Favorites atau folder yang sering digunakan.
+- Bottom navigation tetap terlihat.
+
+### 7.4 Browse / All Bookmarks
+Komponen:
+- Judul halaman.
+- Search bar.
+- Tab All / Links / Images / Files.
+- Filter dan sort.
+- Daftar kartu bookmark.
+- Setiap kartu menampilkan ikon/thumbnail, judul, domain atau tipe file, tanggal, dan menu tindakan.
+- Tampilan grid/list untuk gambar bila sesuai.
+
+### 7.5 Add Bookmark
+Gunakan bottom sheet atau halaman penuh pada mobile.
+Pilihan jenis:
+- Link
+- Image
+- File
+
+Form Link:
+- URL (wajib)
+- Preview metadata
+- Title
+- Description
+- Folder
+- Tags
+- Notes
+- Save Link
+
+Form Image/File:
+- File picker
+- Preview atau ikon file
+- Title
+- Folder
+- Tags
+- Notes
+- Upload and Save
+
+### 7.6 Detail Bookmark
+- Header dengan tombol back dan menu.
+- Thumbnail/preview atau ikon tipe.
+- Judul.
+- Domain/nama file, ukuran, tanggal.
+- Tag dan folder.
+- Catatan.
+- Tombol tindakan utama yang relevan.
+- Tombol Edit dan Delete.
+
+### 7.7 Folder
+- Daftar folder dengan ikon/warna.
+- Jumlah item per folder.
+- Tombol New Folder.
+- Detail folder memiliki filter tipe dan urutan.
+
+### 7.8 Search
+- Fokus otomatis ke kolom pencarian saat halaman dibuka.
+- Hasil dikelompokkan atau difilter berdasarkan tipe.
+- Menampilkan query dan jumlah hasil.
+- Menyediakan empty state dan clear search.
+
+### 7.9 Favorites
+- Menampilkan semua item favorit lintas tipe.
+- Filter All / Links / Images / Files.
+- Menghapus favorit tanpa menghapus bookmark.
+
+### 7.10 Settings
+- Profil dan akun Google.
+- Status Drive connection.
+- Reconnect / Disconnect.
+- Informasi folder root di Drive.
+- Storage usage bila tersedia dari API yang relevan.
+- Tema Light/Dark/System.
+- Bantuan, kebijakan privasi, dan logout.
+
+## 8. Alur Pengguna Utama
+
+### Flow A – Pengguna baru
+1. Buka PWA.
+2. Login dengan Google.
+3. Setujui ketentuan privasi.
+4. Hubungkan Google Drive dan berikan izin yang diminta.
+5. Backend membuat folder `Bookmark Vault` bila belum ada.
+6. Dashboard tampil dengan empty state.
+7. Pengguna dapat menyimpan bookmark pertama.
+
+### Flow B – Simpan link manual
+1. Tekan tombol Add.
+2. Pilih Link.
+3. Paste URL.
+4. Sistem memvalidasi URL dan mengambil metadata.
+5. Pengguna mengoreksi judul/metadata bila perlu.
+6. Pilih folder/tag opsional.
+7. Tekan Save Link.
+8. Metadata disimpan ke Supabase.
+9. Item tampil di dashboard dan Browse.
+
+### Flow C – Simpan dari Share
+1. Pengguna membuka aplikasi/browser sumber.
+2. Tekan Share.
+3. Pilih Bookmark Vault.
+4. PWA menerima URL/teks/file sesuai dukungan platform.
+5. Halaman Save Shared Item terbuka.
+6. Sistem mengenali tipe item.
+7. Pengguna menambahkan folder/tag/catatan.
+8. Tekan Save.
+9. URL disimpan ke database atau file diunggah ke Drive.
+10. Tampilkan konfirmasi berhasil.
+
+### Flow D – Upload gambar/file manual
+1. Tekan Add.
+2. Pilih Image atau File.
+3. Pilih file dari perangkat.
+4. Sistem menampilkan preview dan detail file.
+5. Pengguna mengisi metadata.
+6. Tekan Upload and Save.
+7. Backend memvalidasi dan mengunggah ke Drive.
+8. Metadata disimpan ke Supabase.
+9. Status berubah menjadi Saved.
+
+### Flow E – Cari dan buka kembali
+1. Buka Search.
+2. Ketik kata kunci.
+3. Sistem mencari metadata milik pengguna.
+4. Pengguna menerapkan filter.
+5. Buka detail.
+6. Buka link, preview, download, atau Open in Drive.
+
+## 9. Integrasi Google Drive
+
+### Struktur folder default
+My Drive/
+- Bookmark Vault/
+  - Images/
+  - Files/
+  - Other/
+
+Folder tambahan yang dibuat pengguna di aplikasi dapat dipetakan sebagai folder di Drive bila implementasi sinkronisasi folder Drive dipilih. Untuk MVP, folder aplikasi boleh tetap berupa metadata Supabase sementara file fisik disimpan pada folder Images/Files. Jika folder Drive per kategori dibuat, simpan Drive folder ID pada tabel folders.
+
+### Prinsip integrasi
+- Gunakan Google Drive API.
+- Gunakan scope akses seminimal mungkin.
+- Pertimbangkan `drive.file` untuk file yang dibuat/dibuka oleh aplikasi; jangan menganggap scope ini memberikan akses penuh ke seluruh Drive pengguna.
+- Simpan access token dan refresh token secara aman di server-side storage.
+- Jangan mengirim refresh token ke browser.
+- Gunakan resumable upload untuk file besar bila diperlukan.
+- Tangani expired token, revoked consent, quota, network failure, dan retry.
+- Simpan Drive file ID, bukan hanya URL berbagi.
+- File tetap private secara default.
+- Gunakan mekanisme proxy/authorized request atau URL akses sementara sesuai kebutuhan preview; jangan membuat file publik hanya untuk menampilkan thumbnail.
+
+### Kebijakan file
+- Link website hanya disimpan di Supabase.
+- Gambar dan file fisik disimpan di Drive.
+- Aplikasi menyimpan metadata dan pointer ke Drive.
+- Menghapus metadata tidak boleh otomatis menghapus file Drive tanpa konfirmasi eksplisit.
+- Sediakan pilihan: hapus dari Bookmark Vault saja atau hapus juga file dari Google Drive.
+
+## 10. Model Data Supabase
+
+### profiles
+- id UUID PRIMARY KEY REFERENCES auth.users(id)
+- full_name TEXT
+- email TEXT
+- avatar_url TEXT
+- created_at TIMESTAMPTZ
+- updated_at TIMESTAMPTZ
+
+### drive_connections
+- id UUID PRIMARY KEY
+- user_id UUID REFERENCES profiles(id)
+- google_account_email TEXT
+- root_folder_id TEXT
+- images_folder_id TEXT
+- files_folder_id TEXT
+- connection_status TEXT
+- token_reference TEXT (server-side secret reference; bukan token mentah di client)
+- connected_at TIMESTAMPTZ
+- updated_at TIMESTAMPTZ
+
+### folders
+- id UUID PRIMARY KEY
+- user_id UUID REFERENCES profiles(id)
+- name TEXT NOT NULL
+- color TEXT
+- icon TEXT
+- parent_id UUID NULL
+- drive_folder_id TEXT NULL
+- created_at TIMESTAMPTZ
+- updated_at TIMESTAMPTZ
+
+### bookmarks
+- id UUID PRIMARY KEY
+- user_id UUID REFERENCES profiles(id)
+- folder_id UUID NULL REFERENCES folders(id)
+- type TEXT CHECK (type IN ('link','image','file'))
+- title TEXT NOT NULL
+- description TEXT
+- notes TEXT
+- url TEXT NULL
+- domain TEXT NULL
+- source_url TEXT NULL
+- drive_file_id TEXT NULL
+- drive_web_view_link TEXT NULL
+- thumbnail_reference TEXT NULL
+- original_filename TEXT NULL
+- mime_type TEXT NULL
+- file_size BIGINT NULL
+- upload_status TEXT
+- is_favorite BOOLEAN DEFAULT FALSE
+- created_at TIMESTAMPTZ
+- updated_at TIMESTAMPTZ
+- deleted_at TIMESTAMPTZ NULL
+
+### tags
+- id UUID PRIMARY KEY
+- user_id UUID REFERENCES profiles(id)
+- name TEXT NOT NULL
+- created_at TIMESTAMPTZ
+
+### bookmark_tags
+- bookmark_id UUID REFERENCES bookmarks(id)
+- tag_id UUID REFERENCES tags(id)
+- PRIMARY KEY (bookmark_id, tag_id)
+
+### upload_jobs (direkomendasikan)
+- id UUID PRIMARY KEY
+- user_id UUID REFERENCES profiles(id)
+- bookmark_id UUID REFERENCES bookmarks(id)
+- status TEXT
+- retry_count INTEGER DEFAULT 0
+- error_code TEXT NULL
+- error_message TEXT NULL
+- created_at TIMESTAMPTZ
+- updated_at TIMESTAMPTZ
+
+### Indeks
+- bookmarks(user_id, created_at DESC)
+- bookmarks(user_id, type, created_at DESC)
+- bookmarks(user_id, is_favorite)
+- bookmarks(user_id, folder_id)
+- tags(user_id, name)
+- bookmark_tags(bookmark_id, tag_id)
+
+## 11. Keamanan dan Privasi
+
+- Aktifkan Row Level Security pada seluruh tabel pengguna.
+- Kebijakan RLS membatasi SELECT/INSERT/UPDATE/DELETE berdasarkan `auth.uid() = user_id`.
+- Untuk tabel relasi, validasi kepemilikan bookmark dan tag melalui policy atau fungsi aman.
+- Validasi URL dan blokir skema berbahaya seperti javascript:, data:, dan file:.
+- Cegah SSRF saat mengambil metadata URL: blokir localhost, private IP ranges, link-local, metadata endpoints, dan redirect ke alamat terlarang.
+- Batasi ukuran file dan tipe file sesuai konfigurasi.
+- Validasi MIME type berdasarkan konten bila memungkinkan, bukan hanya ekstensi.
+- Proteksi CSRF sesuai pola autentikasi dan endpoint.
+- Rate limit endpoint metadata extraction dan upload.
+- Jangan menyimpan token OAuth di localStorage.
+- Simpan secret di environment/server secret manager.
+- Gunakan HTTPS.
+- Catat audit event penting tanpa merekam isi file pribadi.
+- File Drive private secara default.
+- Sediakan disconnect Google dan instruksi mencabut akses aplikasi dari akun Google.
+- Terapkan kebijakan retensi dan penghapusan data yang jelas.
+
+## 12. Persyaratan Non-Fungsional
+
+### Performa
+- Dashboard menampilkan konten awal dengan cepat pada jaringan normal.
+- Gunakan pagination atau infinite scroll untuk daftar panjang.
+- Thumbnail dimuat secara lazy.
+- Metadata URL memiliki timeout dan fallback.
+- Upload menampilkan progress dan tidak memblokir navigasi secara tidak perlu.
+
+### Reliability
+- Upload dapat dicoba ulang.
+- Operasi upload memiliki idempotency key atau mekanisme deduplikasi.
+- Status upload tetap dapat dipulihkan setelah refresh.
+- Kegagalan Drive tidak menghilangkan metadata draft.
+- Penanganan konflik saat file sudah ada.
+
+### Accessibility
+- Kontras warna memadai.
+- Label input jelas.
+- Navigasi keyboard untuk desktop.
+- Fokus terlihat.
+- Area sentuh nyaman untuk mobile.
+- Informasi status tidak hanya disampaikan dengan warna.
+
+### Compatibility
+- PWA diuji pada Chrome Android.
+- Uji Safari iOS untuk kemampuan PWA dan keterbatasan share target.
+- Layout responsif untuk tablet dan desktop.
+- Fitur Share Target harus diuji pada kombinasi browser/OS yang didukung.
+
+## 13. Batasan dan Risiko
+
+1. Web Share Target tidak didukung seragam di semua browser dan sistem operasi.
+2. Google OAuth dan Drive API memerlukan konfigurasi Cloud Console, OAuth consent screen, redirect URI, serta verifikasi bila diperlukan.
+3. Scope `drive.file` tidak sama dengan akses penuh ke seluruh Google Drive.
+4. Kuota API, ukuran file, dan batas akun Google Drive mengikuti kebijakan Google.
+5. Metadata website dapat tidak tersedia atau tidak akurat.
+6. Preview beberapa format file bergantung pada browser atau aplikasi eksternal.
+7. Akses file privat harus menggunakan alur autentikasi yang benar; jangan menyimpan URL publik sebagai solusi default.
+8. Penghapusan file Drive harus dipisahkan dari penghapusan metadata agar mencegah kehilangan data yang tidak disengaja.
+
+## 14. Acceptance Criteria MVP
+
+### Login dan Drive
+- [ ] Pengguna dapat login dengan Google.
+- [ ] Pengguna dapat menghubungkan Drive pribadi.
+- [ ] Folder root Bookmark Vault dibuat atau digunakan kembali.
+- [ ] Status koneksi Drive tampil di aplikasi.
+- [ ] Pengguna dapat reconnect dan disconnect.
+
+### Link
+- [ ] Pengguna dapat menyimpan URL valid.
+- [ ] Metadata link diambil bila tersedia.
+- [ ] Pengguna dapat mengedit judul dan deskripsi.
+- [ ] Link dapat dibuka kembali.
+
+### Image dan File
+- [ ] Pengguna dapat memilih gambar/file dari perangkat.
+- [ ] Preview atau ringkasan file tampil sebelum upload.
+- [ ] File berhasil disimpan ke Drive pribadi.
+- [ ] Metadata dan Drive file ID tersimpan di Supabase.
+- [ ] Status upload dan error ditampilkan.
+- [ ] Pengguna dapat retry upload gagal.
+
+### Share Target
+- [ ] PWA memiliki konfigurasi Web Share Target.
+- [ ] Shared URL dapat diterima pada browser/platform yang mendukung.
+- [ ] Shared file dapat diterima pada kombinasi platform yang mendukung.
+- [ ] Tersedia fallback manual jika share tidak didukung.
+
+### Organisasi
+- [ ] Pengguna dapat membuat dan mengubah folder.
+- [ ] Pengguna dapat menambahkan beberapa tag.
+- [ ] Pengguna dapat menandai favorit.
+- [ ] Pengguna dapat mencari dan memfilter bookmark.
+
+### Keamanan dan UX
+- [ ] RLS mencegah pengguna mengakses data pengguna lain.
+- [ ] File tidak publik secara default.
+- [ ] Layout berfungsi pada layar mobile.
+- [ ] Navigasi utama mudah digunakan.
+- [ ] Penghapusan memiliki konfirmasi dan penjelasan dampak.
+
+## 15. Prioritas Pengembangan
+
+### P0 – Wajib MVP
+- Google login
+- Connect personal Google Drive
+- Dashboard mobile
+- Simpan link manual
+- Upload image dan file
+- Simpan metadata di Supabase
+- Daftar, detail, edit, delete metadata
+- Search dasar
+- Status upload
+- RLS dan pengamanan token
+
+### P1 – Setelah MVP stabil
+- Web Share Target untuk URL
+- Web Share Target untuk file pada platform yang mendukung
+- Folder dan tags
+- Favorites
+- Filter dan sorting
+- Preview PDF dan gambar
+- Retry upload yang lebih lengkap
+
+### P2 – Pengembangan lanjutan
+- Bulk upload
+- Duplicate detection
+- PWA offline draft
+- Import/export metadata
+- Advanced search
+- Pengelolaan folder Drive yang lebih fleksibel
+- OCR atau AI metadata (opsional)
+
+## 16. Rencana Pengembangan
+
+Sprint 1 – Foundation
+- Setup Next.js, Tailwind, shadcn/ui.
+- Setup Supabase project dan schema.
+- Google authentication.
+- RLS dan profile.
+
+Sprint 2 – Google Drive
+- OAuth Drive consent.
+- Folder root dan folder kategori.
+- Server-side token handling.
+- Upload file dan status job.
+
+Sprint 3 – Bookmark Core
+- CRUD link.
+- CRUD image/file metadata.
+- Dashboard, browse, detail.
+- Favorites dan folder dasar.
+
+Sprint 4 – Search dan PWA
+- Global search.
+- PWA manifest dan service worker.
+- Web Share Target.
+- Fallback share flow.
+
+Sprint 5 – QA dan Release
+- Security review.
+- Mobile browser testing.
+- Upload retry testing.
+- Accessibility dan performance.
+- Deploy production.
+
+## 17. Analitik Produk Minimum
+
+Event yang dapat dicatat tanpa menyimpan isi privat:
+- sign_in_success
+- drive_connected
+- drive_disconnected
+- bookmark_created (type)
+- upload_started (type)
+- upload_completed (type)
+- upload_failed (error category)
+- bookmark_opened (type)
+- search_performed
+- favorite_toggled
+
+Metrik awal:
+- Jumlah bookmark per tipe.
+- Rasio upload berhasil.
+- Jumlah pengguna aktif.
+- Keberhasilan pencarian.
+- Waktu rata-rata penyimpanan bookmark.
+
+## 18. Definition of Done
+
+MVP dinyatakan selesai jika pengguna dapat:
+1. Membuka dan memasang Bookmark Vault sebagai PWA.
+2. Login menggunakan akun Google.
+3. Menghubungkan Google Drive pribadi.
+4. Menyimpan link melalui form aplikasi.
+5. Mengunggah gambar dan file ke Drive.
+6. Menambahkan URL/file melalui Share pada platform yang didukung.
+7. Mengelola folder, tag, dan favorit.
+8. Mencari dan membuka kembali item.
+9. Melihat status upload dan memulihkan kegagalan.
+10. Menggunakan aplikasi dengan aman di perangkat mobile.
+
+## 19. Keputusan yang Masih Perlu Ditetapkan Saat Implementasi
+
+Hal berikut tidak mengubah keputusan produk utama, tetapi perlu diputuskan sebelum rilis:
+- Batas maksimum ukuran file per upload.
+- Apakah folder aplikasi harus direplikasi sebagai folder fisik Drive atau cukup sebagai metadata Supabase pada MVP.
+- Kebijakan penghapusan file: hapus metadata saja atau tawarkan hapus permanen dari Drive.
+- Daftar MIME type yang diizinkan.
+- Apakah mendukung HEIC dengan konversi.
+- Masa retensi item di Trash.
+- Browser dan versi minimum yang secara resmi didukung untuk Share Target.
+
+---
+Akhir dokumen – Bookmark Vault PRD v1.0
