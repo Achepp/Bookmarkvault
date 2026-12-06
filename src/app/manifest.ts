@@ -2,11 +2,13 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
+    id: "/",
     name: "Bookmark Vault",
     short_name: "Bookmark Vault",
     description:
       "Personal digital library for saving links, images, and files backed by your Google Drive.",
     start_url: "/",
+    scope: "/",
     display: "standalone",
     background_color: "#F4F7FC",
     theme_color: "#1D5FD6",
@@ -21,12 +23,13 @@ export default function manifest(): MetadataRoute.Manifest {
         src: "/icons/icon-512.png",
         sizes: "512x512",
         type: "image/png",
-        purpose: "maskable",
+        purpose: "any",
       },
       {
-        src: "/icons/icon.svg",
-        sizes: "any",
-        type: "image/svg+xml",
+        src: "/icons/icon-512.png",
+        sizes: "512x512",
+        type: "image/png",
+        purpose: "maskable",
       },
     ],
     share_target: {
