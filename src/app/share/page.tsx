@@ -24,7 +24,7 @@ function extractUrlFromText(text: string): string {
 function ShareContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { mode, loading, enterLocalPreview } = useVault();
+  const { mode, loading } = useVault();
 
   const [ready, setReady] = useState(false);
   const [detectedType, setDetectedType] = useState<BookmarkType>("link");
@@ -115,7 +115,7 @@ function ShareContent() {
             Save Shared Item
           </h1>
           <p className="mt-1.5 text-sm text-[#475569] dark:text-[#94A3B8]">
-            Sign in with Google or continue in Local Preview Mode to finish saving this shared item.
+            Sign in to finish saving this shared item.
           </p>
           <div className="mt-5 flex flex-col gap-2.5">
             <Link
@@ -124,13 +124,6 @@ function ShareContent() {
             >
               Sign in to Bookmark Vault
             </Link>
-            <button
-              type="button"
-              onClick={() => void enterLocalPreview()}
-              className="min-h-[44px] rounded-xl border border-[#DCE4F0] px-4 text-sm font-bold text-[#0F172A] dark:border-[#253352] dark:text-[#F8FAFC]"
-            >
-              Continue in Local Preview
-            </button>
           </div>
         </div>
       </div>

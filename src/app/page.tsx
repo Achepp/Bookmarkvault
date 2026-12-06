@@ -11,6 +11,7 @@ import {
   Globe,
   Image as ImageIcon,
   Loader2,
+  LogOut,
   Plus,
   Search,
   SlidersHorizontal,
@@ -18,11 +19,9 @@ import {
 import { AppShell } from "@/components/layout/app-shell";
 import { FolderBadgeIcon } from "@/components/brand/vault-icons";
 import { DriveHeroCard, VaultHeroCard } from "@/components/vault/hero-cards";
-import { BookmarkCard } from "@/components/vault/bookmark-card";
-import { DeleteBookmarkDialog } from "@/components/vault/delete-bookmark-dialog";
 import { useVault } from "@/lib/data/vault-store";
 import { getUserInitials } from "@/lib/utils";
-import type { Bookmark, BookmarkType } from "@/types/bookmark";
+import type { BookmarkType } from "@/types/bookmark";
 
 export default function HomePage() {
   const router = useRouter();
@@ -34,13 +33,13 @@ export default function HomePage() {
     driveConnection,
     bookmarks,
     folders,
-    deleteBookmark,
+    signOut,
     refresh,
   } = useVault();
 
   const [addOpen, setAddOpen] = useState(false);
   const [addType, setAddType] = useState<BookmarkType>("link");
-  const [deleteTarget, setDeleteTarget] = useState<Bookmark | null>(null);
+  const [signingOut, setSigningOut] = useState(false);
 
   useEffect(() => {
     if (!loading && mode === "unauthenticated") {
@@ -51,6 +50,16 @@ export default function HomePage() {
   function openAddWith(type: BookmarkType) {
     setAddType(type);
     setAddOpen(true);
+  }
+
+  async function handleSignOut() {
+    setSigningOut(true);
+    try {
+      await signOut();
+      router.replace("/login");
+    } finally {
+      setSigningOut(false);
+    }
   }
 
   if (loading || mode === "unauthenticated") {
@@ -68,7 +77,6 @@ export default function HomePage() {
   const imageCount = bookmarks.filter((b) => b.type === "image").length;
   const fileCount = bookmarks.filter((b) => b.type === "file").length;
   const favoriteCount = bookmarks.filter((b) => b.is_favorite).length;
-  const recentBookmarks = bookmarks.slice(0, 6);
 
   const displayName = user?.full_name || user?.email || "Vault Member";
   const initials = getUserInitials(user?.full_name, user?.email);
@@ -129,22 +137,39 @@ export default function HomePage() {
             </span>
           </Link>
 
-          <Link
-            href="/settings"
-            aria-label="Account and settings"
-            className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-full border-2 border-white bg-[#1D5FD6] text-sm font-bold text-white shadow-xs dark:border-[#253352]"
-          >
-            {user?.avatar_url ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={user.avatar_url}
-                alt={displayName}
-                className="h-full w-full object-cover"
-              />
-            ) : (
-              <span>{initials}</span>
-            )}
-          </Link>
+          <div className="flex items-center gap-2">
+            <Link
+              href="/settings"
+              aria-label="Account and settings"
+              className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-full border-2 border-white bg-[#1D5FD6] text-sm font-bold text-white shadow-xs dark:border-[#253352]"
+            >
+              {user?.avatar_url ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={user.avatar_url}
+                  alt={displayName}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <span>{initials}</span>
+              )}
+            </Link>
+
+            <button
+              type="button"
+              onClick={() => void handleSignOut()}
+              disabled={signingOut}
+              aria-label="Sign out"
+              title="Sign out"
+              className="flex h-11 w-11 items-center justify-center rounded-full border border-[#DCE4F0] bg-white text-[#475569] shadow-xs transition hover:border-[#FECACA] hover:bg-[#FEE2E2] hover:text-[#DC2626] active:scale-95 disabled:opacity-50 dark:border-[#253352] dark:bg-[#131C2E] dark:text-[#94A3B8] dark:hover:border-[#7F1D1D] dark:hover:bg-[#7F1D1D]/30 dark:hover:text-[#FCA5A5]"
+            >
+              {signingOut ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <LogOut className="h-4 w-4" />
+              )}
+            </button>
+          </div>
         </header>
 
         {/* Greeting + Quick Search */}
@@ -334,68 +359,7 @@ export default function HomePage() {
             </div>
           )}
         </section>
-
-        {/* Recently Saved */}
-        <section aria-labelledby="recent-heading">
-          <div className="mb-3 flex items-center justify-between">
-            <h2
-              id="recent-heading"
-              className="text-lg font-extrabold tracking-tight text-[#0F172A] dark:text-[#F8FAFC]"
-            >
-              Recently Saved
-            </h2>
-            {bookmarks.length > 0 && (
-              <Link
-                href="/browse"
-                className="inline-flex min-h-[44px] items-center px-2 text-sm font-bold text-[#1D5FD6] hover:underline dark:text-[#60A5FA]"
-              >
-                See all
-              </Link>
-            )}
-          </div>
-
-          {recentBookmarks.length === 0 ? (
-            <div className="rounded-2xl border border-[#DCE4F0] bg-white p-8 text-center dark:border-[#253352] dark:bg-[#131C2E]">
-              <div className="mx-auto flex justify-center">
-                <FolderBadgeIcon variant="link" size={56} />
-              </div>
-              <h3 className="mt-4 text-base font-extrabold text-[#0F172A] dark:text-[#F8FAFC]">
-                Your vault is empty
-              </h3>
-              <p className="mx-auto mt-1 max-w-sm text-sm text-[#475569] dark:text-[#94A3B8]">
-                Save your first website link, image, or document to start building your personal library.
-              </p>
-              <button
-                type="button"
-                onClick={() => openAddWith("link")}
-                className="mt-5 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#1D5FD6] px-5 text-sm font-bold text-white transition hover:bg-[#174EB5]"
-              >
-                <Plus className="h-4 w-4" />
-                Save First Bookmark
-              </button>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {recentBookmarks.map((item) => (
-                <BookmarkCard
-                  key={item.id}
-                  bookmark={item}
-                  onRequestDelete={(b) => setDeleteTarget(b)}
-                />
-              ))}
-            </div>
-          )}
-        </section>
       </div>
-
-      <DeleteBookmarkDialog
-        bookmark={deleteTarget}
-        open={Boolean(deleteTarget)}
-        onClose={() => setDeleteTarget(null)}
-        onConfirm={async (b, delDrive) => {
-          await deleteBookmark(b.id, delDrive);
-        }}
-      />
     </AppShell>
   );
 }

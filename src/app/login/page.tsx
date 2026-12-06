@@ -3,7 +3,7 @@
 import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowRight, Eye, EyeOff, HardDrive, Loader2 } from "lucide-react";
+import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { GoogleDriveGlyph, VaultLogo } from "@/components/brand/vault-icons";
 import { useVault } from "@/lib/data/vault-store";
 
@@ -19,7 +19,6 @@ function LoginContent() {
     signInWithGoogle,
     signInWithEmail,
     signUpWithEmail,
-    enterLocalPreview,
   } = useVault();
 
   const [authMode, setAuthMode] = useState<AuthMode>("signin");
@@ -106,12 +105,6 @@ function LoginContent() {
       setError(err instanceof Error ? err.message : "Could not start Google sign-in.");
       setSubmitting(false);
     }
-  }
-
-  async function handleLocalPreview() {
-    setSubmitting(true);
-    await enterLocalPreview();
-    router.replace(safeNextPath);
   }
 
   return (
@@ -286,17 +279,6 @@ function LoginContent() {
                 Supabase keys are not configured in `.env.local` yet.
               </p>
             )}
-
-            <button
-              type="button"
-              disabled={submitting}
-              onClick={handleLocalPreview}
-              className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl border border-[#DCE4F0] bg-white px-4 text-sm font-bold text-[#0F172A] transition hover:bg-[#EEF3FA] dark:border-[#253352] dark:bg-[#0B1120] dark:text-[#F8FAFC] dark:hover:bg-[#1B2740]"
-            >
-              <HardDrive className="h-4 w-4 text-[#5B4AD1]" />
-              <span>Open Local Preview Mode</span>
-              <ArrowRight className="h-4 w-4" />
-            </button>
           </div>
         </div>
 
